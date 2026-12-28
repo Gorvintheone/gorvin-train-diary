@@ -36,7 +36,7 @@ async function join(inviter, invite, username) {
 const plan = (clientIds, extra = {}) => ({
   date: '2026-12-29',
   title: 'Láb',
-  exercises: [{ id: 'e1', name: 'Guggolás', sets: '5', reps: '5', weight: '80 kg' }],
+  notes: 'Guggolás 5x5, 80 kg\nPlank 3x45 mp',
   clientIds,
   ...extra,
 });
@@ -123,15 +123,15 @@ test('only assigned clients see a workout, and their log reaches the coach', asy
   const range = '?from=2026-12-28&to=2027-01-03';
   assert.equal((await clientB('GET', `/api/my${range}`)).body.workouts.length, 0);
   const [mine] = (await clientA('GET', `/api/my${range}`)).body.workouts;
-  assert.equal(mine.title, 'Láb');
+  assert.equal(mine.notes, 'Guggolás 5x5, 80 kg\nPlank 3x45 mp');
 
-  const log = { status: 'done', results: { e1: { done: true, weight: '85' }, idegen: { done: true } }, rating: 4, hrAvg: 132, hrMax: 171 };
+  const log = { status: 'done', clientNote: 'Jól ment, 85 kg-mal.', hrAvg: 132, hrMax: 171 };
   assert.equal((await clientB('PUT', `/api/my/${mine.log.id}`, log)).status, 404);
   assert.equal((await clientA('PUT', `/api/my/${mine.log.id}`, log)).status, 200);
   assert.equal((await clientA('PUT', `/api/my/${mine.log.id}`, { ...log, hrAvg: 180 })).status, 400);
 
   const seen = (await trainerA('GET', `/api/workouts${range}`)).body.workouts.find((w) => w.id === id);
-  assert.deepEqual(seen.assignments[0].results, { e1: { done: true, weight: '85' } });
+  assert.equal(seen.assignments[0].clientNote, 'Jól ment, 85 kg-mal.');
   assert.equal(seen.assignments[0].hrMax, 171);
 
   assert.equal((await trainerB('PUT', `/api/workouts/${id}`, plan([]))).status, 404);
@@ -141,6 +141,21 @@ test('only assigned clients see a workout, and their log reaches the coach', asy
   assert.equal(edited.body.workout.assignments[0].status, 'done');
   assert.equal((await trainerA('DELETE', `/api/workouts/${id}`)).status, 200);
   assert.equal((await clientA('GET', `/api/my${range}`)).body.workouts.length, 0);
+});
+
+test('a comment is hidden from other clients and other coaches', async () => {
+  const mate = await join(trainerA, { role: 'client' }, 'edzotars');
+  const date = '2027-02-01';
+  const range = `?from=${date}&to=${date}`;
+  await trainerA('POST', '/api/workouts', plan([clientA.id, mate.id], { date }));
+  const [mine] = (await clientA('GET', `/api/my${range}`)).body.workouts;
+  await clientA('PUT', `/api/my/${mine.log.id}`, { status: 'done', clientNote: 'titkos-komment' });
+
+  const sees = async (call, url) => JSON.stringify((await call('GET', url + range)).body).includes('titkos-komment');
+  assert.equal(await sees(trainerA, '/api/workouts'), true);
+  assert.equal(await sees(trainerB, '/api/workouts'), false);
+  assert.equal(await sees(mate, '/api/my'), false);
+  assert.equal((await mate('GET', `/api/workouts${range}`)).status, 403);
 });
 
 test('admin moves a client to another coach and can lock people out', async () => {
@@ -170,6 +185,7 @@ test('requests from another site and bad input are refused', async () => {
   assert.equal((await trainerA('POST', '/api/invites', {}, { origin: 'https://gonosz.example' })).status, 403);
   assert.equal((await trainerA('POST', '/api/workouts', plan([], { date: '2026-02-31' }))).status, 400);
   assert.equal((await trainerA('POST', '/api/workouts', plan([], { title: ' ' }))).status, 400);
+  assert.equal((await trainerA('POST', '/api/workouts', plan([], { notes: '' }))).status, 400);
 });
 
 test('repeated wrong passwords lock the login', async () => {

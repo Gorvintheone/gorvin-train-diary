@@ -1,15 +1,12 @@
 import { api } from '../lib/api'
 import { monthDay, weekday } from '../lib/dates'
-import { ConfirmButton, dose, ErrorText, ratingWords, useAction } from '../ui'
+import { ConfirmButton, ErrorText, useAction } from '../ui'
 
-function Result({ entry, exercises }) {
-  const changed = exercises.filter((e) => entry.results[e.id]?.weight)
-  const skipped = exercises.filter((e) => !entry.results[e.id]?.done)
+function Result({ entry }) {
   const facts = [
     entry.durationMin && `${entry.durationMin} perc`,
     entry.hrAvg && `átlagpulzus ${entry.hrAvg}`,
     entry.hrMax && `max ${entry.hrMax}`,
-    entry.rating && ratingWords[entry.rating - 1],
   ].filter(Boolean)
   return (
     <li className="border-b border-line py-4">
@@ -18,22 +15,8 @@ function Result({ entry, exercises }) {
         <span className={`text-sm font-semibold ${entry.status === 'done' ? 'text-lilac' : 'text-dust'}`}>{entry.status === 'done' ? 'Kész' : 'Még nincs kész'}</span>
       </div>
       {facts.length > 0 && <p className="figure mt-1 text-lg">{facts.join(' · ')}</p>}
-      {changed.length > 0 && <p className="mt-1 text-sm text-dust">Ezzel dolgozott: {changed.map((e) => `${e.name} ${entry.results[e.id].weight}`).join(', ')}</p>}
-      {entry.status === 'done' && skipped.length > 0 && <p className="mt-1 text-sm text-dust">Kimaradt: {skipped.map((e) => e.name).join(', ')}</p>}
       {entry.clientNote && <p className="mt-2 border-l-3 border-violet pl-3 whitespace-pre-wrap">{entry.clientNote}</p>}
     </li>
-  )
-}
-
-export function ExerciseLine({ exercise, big }) {
-  return (
-    <div className="min-w-0 flex-1">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <span className={`${big ? 'text-[1.5em]' : 'text-lg'} leading-tight font-bold [overflow-wrap:anywhere]`}>{exercise.name}</span>
-        <span className={`figure text-lilac ${big ? 'text-[1.7em] leading-tight' : 'text-2xl'}`}>{dose(exercise)}</span>
-      </div>
-      {exercise.note && <p className={`text-dust ${big ? '' : 'text-sm'}`}>{exercise.note}</p>}
-    </div>
   )
 }
 
@@ -56,15 +39,12 @@ export default function WorkoutDetail({ workout, user, onBack, onEdit, onCopy, o
       <div className="grid gap-10 lg:grid-cols-2 lg:gap-16">
         <section>
           <h2 className="mb-2 text-xl">Edzésterv</h2>
-          <ol className="border-t border-line">
-            {workout.exercises.map((exercise) => <li key={exercise.id} className="flex border-b border-line py-3"><ExerciseLine exercise={exercise} /></li>)}
-          </ol>
-          {workout.notes && <p className="mt-4 whitespace-pre-wrap text-dust">{workout.notes}</p>}
+          <p className="border-t border-line pt-4 text-lg leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{workout.notes}</p>
         </section>
         <section>
-          <h2 className="mb-2 text-xl">Eredmények</h2>
+          <h2 className="mb-2 text-xl">Hogy ment?</h2>
           {workout.assignments.length ? (
-            <ul className="border-t border-line">{workout.assignments.map((entry) => <Result key={entry.id} entry={entry} exercises={workout.exercises} />)}</ul>
+            <ul className="border-t border-line">{workout.assignments.map((entry) => <Result key={entry.id} entry={entry} />)}</ul>
           ) : <p className="text-dust">Ezt az edzést még senki sem kapta meg. A Szerkesztésnél tudod kiosztani.</p>}
         </section>
       </div>

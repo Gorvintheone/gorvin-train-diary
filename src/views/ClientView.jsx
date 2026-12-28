@@ -2,15 +2,12 @@ import { useCallback, useState } from 'react'
 import { api } from '../lib/api'
 import { dayNumber, monthDay, today, weekday, weekdayShort, weekOf } from '../lib/dates'
 import { readTcx } from '../lib/tcx'
-import { ErrorText, Field, Ticks, useAction, useLoad } from '../ui'
+import { ErrorText, Field, useAction, useLoad } from '../ui'
 import { WeekNav } from './WeekView'
-import { ExerciseLine } from './WorkoutDetail'
 
 function WorkoutLog({ workout, onSaved }) {
   const { log } = workout
   const [form, setForm] = useState({
-    results: log.results,
-    rating: log.rating,
     clientNote: log.clientNote,
     hrAvg: log.hrAvg ?? '',
     hrMax: log.hrMax ?? '',
@@ -20,7 +17,6 @@ function WorkoutLog({ workout, onSaved }) {
   const { busy, error, setError, run } = useAction()
   const done = log.status === 'done'
   const patch = (change) => { setForm((old) => ({ ...old, ...change })); setMessage('') }
-  const setResult = (id, change) => patch({ results: { ...form.results, [id]: { done: false, weight: '', ...form.results[id], ...change } } })
 
   const save = (status) => run(async () => {
     await api('PUT', `/my/${log.id}`, { ...form, status })
@@ -48,29 +44,12 @@ function WorkoutLog({ workout, onSaved }) {
       <div className="min-w-0">
         <h2 className="text-4xl md:text-5xl">{workout.title}</h2>
         <p className="mt-3 text-dust">Edző: {workout.trainerName}{done && <span className="font-semibold text-lilac">. Kész!</span>}</p>
-        <ol className="mt-6 border-t border-line">
-          {workout.exercises.map((exercise) => {
-            const result = form.results[exercise.id]
-            return (
-              <li key={exercise.id} className="border-b border-line py-3">
-                <label className="flex items-start gap-4">
-                  <input type="checkbox" className="mt-0.5 size-7 shrink-0" checked={result?.done ?? false} onChange={(e) => setResult(exercise.id, { done: e.target.checked })} />
-                  <ExerciseLine exercise={exercise} />
-                </label>
-                <label className="mt-1 flex items-center gap-3 pl-11 text-sm text-dust">
-                  Ezzel csináltam
-                  <input className="field w-32" maxLength={20} placeholder={exercise.weight || 'súly'} value={result?.weight ?? ''} onChange={(e) => setResult(exercise.id, { weight: e.target.value })} />
-                </label>
-              </li>
-            )
-          })}
-        </ol>
-        {workout.notes && <p className="mt-5 border-l-3 border-violet pl-4 whitespace-pre-wrap">{workout.notes}</p>}
+        <p className="mt-6 border-t border-line pt-5 text-xl leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{workout.notes}</p>
       </div>
 
       <form className="space-y-6 self-start rounded-md bg-panel p-5" onSubmit={(e) => { e.preventDefault(); save('done') }}>
         <h3 className="text-xl">Hogy ment?</h3>
-        <Ticks value={form.rating} onChange={(rating) => patch({ rating })} />
+        <Field label="Komment" hint="Csak az edződ látja, a többiek nem."><textarea className="field" rows={6} maxLength={2000} placeholder="Milyen volt, mekkora súllyal ment, mi fájt" value={form.clientNote} onChange={(e) => patch({ clientNote: e.target.value })} /></Field>
         <div>
           <div className="grid grid-cols-3 gap-2">
             {[['durationMin', 'Perc', 1, 600], ['hrAvg', 'Átlagpulzus', 30, 250], ['hrMax', 'Max pulzus', 30, 250]].map(([key, label, min, max]) => (
@@ -90,7 +69,6 @@ function WorkoutLog({ workout, onSaved }) {
             <p className="mt-1">Polar: a Polar Flow weboldalán, a Naplóban nyisd meg az edzést, és az Exportálásnál válaszd a TCX-et.</p>
           </details>
         </div>
-        <Field label="Üzenet az edződnek"><textarea className="field" rows={3} maxLength={1000} value={form.clientNote} onChange={(e) => patch({ clientNote: e.target.value })} /></Field>
         <ErrorText>{error}</ErrorText>
         <p role="status" className="text-sm font-semibold text-lilac empty:hidden">{message}</p>
         <div className="space-y-2">

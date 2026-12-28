@@ -2,14 +2,11 @@ import { useState } from 'react'
 import { api } from '../lib/api'
 import { ErrorText, Field, useAction } from '../ui'
 
-const blank = () => ({ id: Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => n.toString(16).padStart(2, '0')).join(''), name: '', sets: '', reps: '', weight: '', note: '' })
-
 export default function WorkoutEditor({ draft, clients, trainers, user, onSaved, onCancel }) {
   const [form, setForm] = useState({
     date: draft.date,
     title: draft.title ?? '',
     notes: draft.notes ?? '',
-    exercises: draft.exercises?.length ? draft.exercises : [blank()],
     clientIds: draft.assignments?.map((a) => a.clientId) ?? [],
   })
   const { busy, error, run } = useAction()
@@ -26,21 +23,11 @@ export default function WorkoutEditor({ draft, clients, trainers, user, onSaved,
   const everyone = listed.length > 0 && chosen.length === listed.length
 
   const toggle = (id) => patch({ clientIds: chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id] })
-  const setExercise = (index, key, value) => patch({ exercises: form.exercises.map((e, i) => (i === index ? { ...e, [key]: value } : e)) })
-  const move = (index, step) => {
-    const next = [...form.exercises]
-    ;[next[index], next[index + step]] = [next[index + step], next[index]]
-    patch({ exercises: next })
-  }
 
   const submit = (event) => {
     event.preventDefault()
     run(async () => {
-      const body = {
-        ...form,
-        clientIds: chosen,
-        exercises: form.exercises.filter((e) => e.name.trim() || e.sets || e.reps || e.weight || e.note),
-      }
+      const body = { ...form, clientIds: chosen }
       await (draft.id ? api('PUT', `/workouts/${draft.id}`, body) : api('POST', '/workouts', body))
       onSaved(form.date)
     })
@@ -57,31 +44,9 @@ export default function WorkoutEditor({ draft, clients, trainers, user, onSaved,
             <Field label="Nap"><input className="field" type="date" required value={form.date} onChange={(e) => patch({ date: e.target.value })} /></Field>
           </div>
 
-          <div>
-            <h2 className="mb-3 text-xl">Gyakorlatok</h2>
-            <ol className="border-t border-line">
-              {form.exercises.map((exercise, i) => {
-                const label = exercise.name || `${i + 1}. gyakorlat`
-                return (
-                  <li key={exercise.id} className="grid grid-cols-3 gap-2 border-b border-line py-3 md:grid-cols-[minmax(0,1fr)_5.5rem_6.5rem_7rem_auto]">
-                    <input aria-label={`${i + 1}. gyakorlat neve`} className="field col-span-3 font-semibold md:col-span-1" maxLength={80} placeholder="Gyakorlat" value={exercise.name} onChange={(e) => setExercise(i, 'name', e.target.value)} />
-                    <input aria-label={`${label}: sorozat`} className="field" maxLength={12} placeholder="Sorozat" value={exercise.sets} onChange={(e) => setExercise(i, 'sets', e.target.value)} />
-                    <input aria-label={`${label}: ismétlés`} className="field" maxLength={20} placeholder="Ismétlés" value={exercise.reps} onChange={(e) => setExercise(i, 'reps', e.target.value)} />
-                    <input aria-label={`${label}: súly`} className="field" maxLength={20} placeholder="Súly" value={exercise.weight} onChange={(e) => setExercise(i, 'weight', e.target.value)} />
-                    <div className="col-span-3 flex md:col-span-1">
-                      <button type="button" className="h-11 w-10 text-dust hover:text-chalk" disabled={i === 0} aria-label={`${label} feljebb`} onClick={() => move(i, -1)}>↑</button>
-                      <button type="button" className="h-11 w-10 text-dust hover:text-chalk" disabled={i === form.exercises.length - 1} aria-label={`${label} lejjebb`} onClick={() => move(i, 1)}>↓</button>
-                      <button type="button" className="h-11 w-10 text-dust hover:text-alarm" aria-label={`${label} törlése`} onClick={() => patch({ exercises: form.exercises.filter((_, x) => x !== i) })}>✕</button>
-                    </div>
-                    <input aria-label={`${label}: megjegyzés`} className="col-span-3 min-h-9 bg-transparent px-3 text-sm text-dust placeholder:text-dust/60 focus:text-chalk md:col-span-5" maxLength={200} placeholder="Megjegyzés ehhez a gyakorlathoz (nem kötelező)" value={exercise.note} onChange={(e) => setExercise(i, 'note', e.target.value)} />
-                  </li>
-                )
-              })}
-            </ol>
-            <button type="button" className="btn-quiet mt-4" disabled={form.exercises.length >= 40} onClick={() => patch({ exercises: [...form.exercises, blank()] })}>+ Gyakorlat</button>
-          </div>
-
-          <Field label="Megjegyzés az egész edzéshez"><textarea className="field" rows={4} maxLength={2000} placeholder="Bemelegítés, pihenőidők, amire figyeljenek" value={form.notes} onChange={(e) => patch({ notes: e.target.value })} /></Field>
+          <Field label="Az edzés" hint="Írd úgy, ahogy a táblára írnád. A sortörések megmaradnak.">
+            <textarea className="field min-h-[50vh] p-4 text-lg leading-relaxed" required maxLength={5000} placeholder={'Bemelegítés: 8 perc evezőpad\n\nGuggolás 5x5, 80 kg\nRomán felhúzás 4x8, 70 kg\nPlank 3x45 mp'} value={form.notes} onChange={(e) => patch({ notes: e.target.value })} />
+          </Field>
         </div>
 
         <aside className="lg:sticky lg:top-6 lg:self-start">

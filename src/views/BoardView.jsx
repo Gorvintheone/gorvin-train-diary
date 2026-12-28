@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { addDays, monthDay, today, weekday } from '../lib/dates'
 import { useLoad } from '../ui'
-import { ExerciseLine } from './WorkoutDetail'
 
 /** The gym-wall view: today's workouts, readable from across the room. */
 export default function BoardView() {
@@ -54,10 +53,7 @@ export default function BoardView() {
                 <li key={a.id} className={`rounded-md px-2.5 py-1 font-semibold ${a.status === 'done' ? 'bg-violet text-white' : 'bg-raised'}`}>{a.clientName}{a.status === 'done' && ' ✓'}</li>
               ))}
             </ul>
-            <ol className="border-t border-line">
-              {workout.exercises.map((exercise) => <li key={exercise.id} className="flex border-b border-line py-3"><ExerciseLine exercise={exercise} big /></li>)}
-            </ol>
-            {workout.notes && <p className="mt-5 whitespace-pre-wrap text-dust">{workout.notes}</p>}
+            <p className="border-t border-line pt-5 text-[1.55em] leading-[1.5] font-semibold whitespace-pre-wrap [overflow-wrap:anywhere]">{workout.notes}</p>
           </section>
         ))}
       </div>

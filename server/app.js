@@ -50,8 +50,6 @@ const publicUser = (user) => ({
 const publicLog = (row) => ({
   id: row.id,
   status: row.status,
-  results: JSON.parse(row.results),
-  rating: row.rating,
   clientNote: row.client_note,
   hrAvg: row.hr_avg,
   hrMax: row.hr_max,
@@ -66,7 +64,6 @@ const publicWorkout = (row) => ({
   date: row.date,
   title: row.title,
   notes: row.notes,
-  exercises: JSON.parse(row.exercises),
 });
 
 export function createApp(db, { production = false, distDir } = {}) {
@@ -374,8 +371,7 @@ export function createApp(db, { production = false, distDir } = {}) {
     return {
       date: v.date(body.date),
       title: v.text(body.title, 'Edzés neve', { min: 1, max: 80 }),
-      notes: v.text(body.notes, 'Megjegyzés', { max: 2000 }),
-      exercises: JSON.stringify(v.exercises(body.exercises ?? [])),
+      notes: v.text(body.notes, 'Edzés leírása', { min: 1, max: 5000 }),
       clientIds,
     };
   }
@@ -396,8 +392,8 @@ export function createApp(db, { production = false, distDir } = {}) {
     let id;
     try {
       const inserted = await tx.execute({
-        sql: 'INSERT INTO workouts (trainer_id, date, title, notes, exercises, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-        args: [req.user.id, data.date, data.title, data.notes, data.exercises, Date.now()],
+        sql: 'INSERT INTO workouts (trainer_id, date, title, notes, created_at) VALUES (?, ?, ?, ?, ?)',
+        args: [req.user.id, data.date, data.title, data.notes, Date.now()],
       });
       id = Number(inserted.lastInsertRowid);
       for (const clientId of data.clientIds) {
@@ -420,8 +416,8 @@ export function createApp(db, { production = false, distDir } = {}) {
     }
     await db.batch([
       {
-        sql: 'UPDATE workouts SET date = ?, title = ?, notes = ?, exercises = ? WHERE id = ?',
-        args: [data.date, data.title, data.notes, data.exercises, workout.id],
+        sql: 'UPDATE workouts SET date = ?, title = ?, notes = ? WHERE id = ?',
+        args: [data.date, data.title, data.notes, workout.id],
       },
       ...removed.map((row) => ({
         sql: `DELETE FROM assignments WHERE workout_id = ? AND client_id = ? AND status = 'pending'`,
@@ -448,7 +444,7 @@ export function createApp(db, { production = false, distDir } = {}) {
 
   api.get('/my', only('client'), async (req, res) => {
     const rows = await db.all(
-      `SELECT a.*, w.id AS w_id, w.trainer_id, w.date, w.title, w.notes, w.exercises, t.name AS trainer_name
+      `SELECT a.*, w.id AS w_id, w.trainer_id, w.date, w.title, w.notes, t.name AS trainer_name
        FROM assignments a JOIN workouts w ON w.id = a.workout_id JOIN users t ON t.id = w.trainer_id
        WHERE a.client_id = ? AND w.date BETWEEN ? AND ? ORDER BY w.date, w.id`,
       [req.user.id, v.date(req.query.from), v.date(req.query.to)],
@@ -457,29 +453,19 @@ export function createApp(db, { production = false, distDir } = {}) {
   });
 
   api.put('/my/:id', only('client'), async (req, res) => {
-    const row = await db.get(
-      `SELECT a.*, w.exercises FROM assignments a JOIN workouts w ON w.id = a.workout_id WHERE a.id = ? AND a.client_id = ?`,
-      [req.params.id, req.user.id],
-    );
+    const row = await db.get('SELECT * FROM assignments WHERE id = ? AND client_id = ?', [req.params.id, req.user.id]);
     if (!row) fail(404, 'Nincs ilyen edzés.');
     const { body = {} } = req;
-    const results = {};
-    for (const { id } of JSON.parse(row.exercises)) {
-      const entry = body.results && Object.hasOwn(body.results, id) ? body.results[id] : null;
-      if (entry) results[id] = { done: entry.done === true, weight: v.text(entry.weight, 'Súly', { max: 20 }) };
-    }
     const done = body.status === 'done';
     const hrAvg = v.optionalInt(body.hrAvg, 'Átlagpulzus', 30, 250);
     const hrMax = v.optionalInt(body.hrMax, 'Max pulzus', 30, 250);
     if (hrAvg && hrMax && hrAvg > hrMax) fail(400, 'Az átlagpulzus nem lehet nagyobb a maximumnál.');
     await db.run(
-      `UPDATE assignments SET status = ?, results = ?, rating = ?, client_note = ?, hr_avg = ?, hr_max = ?,
+      `UPDATE assignments SET status = ?, client_note = ?, hr_avg = ?, hr_max = ?,
        duration_min = ?, completed_at = ? WHERE id = ?`,
       [
         done ? 'done' : 'pending',
-        JSON.stringify(results),
-        v.optionalInt(body.rating, 'Értékelés', 1, 5),
-        v.text(body.clientNote, 'Megjegyzés', { max: 1000 }),
+        v.text(body.clientNote, 'Komment', { max: 2000 }),
         hrAvg,
         hrMax,
         v.optionalInt(body.durationMin, 'Időtartam', 1, 600),

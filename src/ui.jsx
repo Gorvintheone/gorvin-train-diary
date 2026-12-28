@@ -81,27 +81,3 @@ export function CopyButton({ text, children }) {
   }
   return <button type="button" className="btn-quiet" onClick={copy}><span aria-live="polite">{state || children}</span></button>
 }
-
-/** "5 × 5 · 80 kg" from the parts the coach filled in. */
-export function dose({ sets, reps, weight }) {
-  return [[sets, reps].filter(Boolean).join(' × '), weight].filter(Boolean).join(' · ')
-}
-
-export function Ticks({ value, onChange }) {
-  const words = ['Nagyon könnyű', 'Könnyű', 'Pont jó', 'Nehéz', 'Nagyon nehéz']
-  return (
-    <fieldset>
-      <legend className="label">Milyen nehéz volt?</legend>
-      <div className="grid grid-cols-5 gap-1.5">
-        {words.map((word, i) => (
-          <label key={word} className="relative">
-            <input type="radio" name="rating" className="peer sr-only" checked={value === i + 1} onChange={() => onChange(i + 1)} aria-label={`${i + 1}: ${word}`} />
-            <span className="figure flex h-12 items-center justify-center rounded-md border border-line text-xl peer-checked:border-violet peer-checked:bg-violet peer-focus-visible:outline-2 peer-focus-visible:outline-lilac">{i + 1}</span>
-          </label>
-        ))}
-      </div>
-      <p className="mt-1.5 text-sm text-dust">{value ? words[value - 1] : '1 nagyon könnyű, 5 nagyon nehéz'}</p>
-    </fieldset>
-  )
-}
-export const ratingWords = ['nagyon könnyű', 'könnyű', 'pont jó', 'nehéz', 'nagyon nehéz']

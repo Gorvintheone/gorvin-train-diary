@@ -3,8 +3,8 @@
 Edzésnapló edzőknek és klienseknek, a termi krétatábla helyett.
 
 - **Főadmin:** edzőket és klienseket hív meg, klienseket sorol edzőkhöz, letilt és visszaenged.
-- **Edző:** előre megírja a hét edzéseit, bejelöli, kié melyik, és látja az eredményeket. A Tábla oldal a terem kijelzőjére való.
-- **Kliens:** látja a saját edzéseit, kipipálja a gyakorlatokat, beírja a súlyt, a pulzust és az üzenetét.
+- **Edző:** előre megírja a hét edzéseit, bejelöli, kié melyik, és látja, kinek hogy ment. A Tábla oldal a terem kijelzőjére való.
+- **Kliens:** látja a saját edzéseit, és a végén kommentet és pulzust ír hozzá, amit a többi kliens nem lát.
 
 Regisztrálni csak meghívóval lehet. Egy meghívó 14 napig él, és egyszer használható.
 

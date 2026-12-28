@@ -33,7 +33,6 @@ const SCHEMA = [
     date TEXT NOT NULL,
     title TEXT NOT NULL,
     notes TEXT NOT NULL DEFAULT '',
-    exercises TEXT NOT NULL DEFAULT '[]',
     created_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS workouts_by_date ON workouts(date, trainer_id)`,
@@ -42,8 +41,6 @@ const SCHEMA = [
     workout_id INTEGER NOT NULL REFERENCES workouts(id),
     client_id INTEGER NOT NULL REFERENCES users(id),
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'done')),
-    results TEXT NOT NULL DEFAULT '{}',
-    rating INTEGER,
     client_note TEXT NOT NULL DEFAULT '',
     hr_avg INTEGER,
     hr_max INTEGER,

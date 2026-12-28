@@ -50,24 +50,6 @@ export function optionalInt(value, label, min, max) {
   return number;
 }
 
-export function exercises(value) {
-  if (!Array.isArray(value) || value.length > 40) fail(400, 'Érvénytelen gyakorlatlista.');
-  const seen = new Set();
-  return value.map((item) => {
-    const id = text(item?.id, 'Gyakorlat azonosító', { min: 1, max: 40 });
-    if (seen.has(id)) fail(400, 'Ismétlődő gyakorlat azonosító.');
-    seen.add(id);
-    return {
-      id,
-      name: text(item.name, 'Gyakorlat neve', { min: 1, max: 80 }),
-      sets: text(item.sets, 'Sorozat', { max: 12 }),
-      reps: text(item.reps, 'Ismétlés', { max: 20 }),
-      weight: text(item.weight, 'Súly', { max: 20 }),
-      note: text(item.note, 'Megjegyzés', { max: 200 }),
-    };
-  });
-}
-
 export function ids(value) {
   if (!Array.isArray(value) || value.length > 500 || !value.every(Number.isInteger)) {
     fail(400, 'Érvénytelen kliens lista.');
