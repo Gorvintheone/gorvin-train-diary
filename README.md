@@ -36,8 +36,12 @@ A telepítő saját Node.js-t, szolgáltatást és nginx beállítást hoz létr
 
 Új változat feltétele a saját gépről, commit után: `npm run deploy`. Helyben építi össze az appot, feltölti a `kiadas` ágra, majd elindítja a szerveren a frissítést.
 
-- Adatok: `/var/lib/gorvin-train-diary` (a `mentesek` mappában a frissítések előtti mentések)
+- Adatok: `/var/lib/gorvin-train-diary` (a `mentesek` mappában a napi és a frissítések előtti mentések, 30 napig)
 - Napló: `journalctl -u gorvin-train-diary -n 50`
+
+## Adatvédelem
+
+A `server/legal.json` tartalmazza az üzemeltető adatait és a tájékoztató változatát. Amíg hiányos, a `kiadas.sh` nem tölt fel új csomagot. Ha a tájékoztató vagy a hozzájárulás szövege érdemben változik, írd át a `version` mezőt: ettől mindenkinek újra el kell fogadnia.
 
 ## Felépítés
 

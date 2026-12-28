@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { api } from '../lib/api'
 import { ErrorText, Field, useAction } from '../ui'
+import MyData from './MyData'
 
 const roles = { admin: 'Főadmin', trainer: 'Edző', client: 'Kliens' }
 
 // Safari has its own flag, the other browsers answer the media query
 const installed = window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches
 
-export default function AccountView({ user, onSignedOut }) {
+export default function AccountView({ user, onChanged, onSignedOut }) {
   const [form, setForm] = useState({ current: '', next: '' })
   const [saved, setSaved] = useState(false)
   const { busy, error, run } = useAction()
@@ -53,6 +54,7 @@ export default function AccountView({ user, onSignedOut }) {
           <p role="status" className="text-sm text-lilac">{saved && 'Az új jelszó él.'}</p>
         </div>
       </form>
+      <MyData user={user} onChanged={onChanged} onDeleted={onSignedOut} />
       <div>
         <button className="btn-quiet" disabled={signOut.busy} onClick={() => signOut.run(async () => { await api('POST', '/logout'); onSignedOut() })}>Kilépés</button>
         <ErrorText>{signOut.error}</ErrorText>

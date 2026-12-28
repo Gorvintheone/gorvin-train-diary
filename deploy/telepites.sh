@@ -186,6 +186,37 @@ ReadWritePaths=$DATA
 WantedBy=multi-user.target
 UNITFILE
 
+# Naponta mentés; a 30 napnál régebbieket törli, a frissítések előttieket is
+cat >"/etc/systemd/system/$NAME-mentes.service" <<UNITFILE
+[Unit]
+Description=Gorvin Train Diary, napi mentés
+
+[Service]
+Type=oneshot
+User=$NAME
+WorkingDirectory=$BASE/app
+Environment=DATABASE_URL=file:$DATA/gorvin.db
+ExecStart=$BASE/node/bin/node --max-old-space-size=64 server/backup.js $DATA/mentesek
+MemoryMax=120M
+OOMScoreAdjust=800
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=$DATA
+UNITFILE
+cat >"/etc/systemd/system/$NAME-mentes.timer" <<UNITFILE
+[Unit]
+Description=Gorvin Train Diary, napi mentés
+
+[Timer]
+OnCalendar=*-*-* 03:20
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNITFILE
+
 # ---------- 5. Átállás az új változatra ----------
 say "5/6 Indítás"
 OLD="$(readlink "$BASE/app" 2>/dev/null || true)"
@@ -210,6 +241,11 @@ if [[ -z "$UP" ]]; then
 fi
 # A főadmin már az adatbázisban van, a jelszó ne maradjon fájlban
 sed -i '/^ADMIN_PASSWORD=/d' "$ENV_FILE"
+# A mentéseket az app felhasználója kezeli, hogy a régieket törölni tudja
+install -d -m 700 "$DATA/mentesek"
+chown -R "$NAME:$NAME" "$DATA/mentesek"
+systemctl enable -q --now "$NAME-mentes.timer"
+systemctl start "$NAME-mentes.service" || echo "Figyelem: a napi mentés nem sikerült: journalctl -u $NAME-mentes -n 20"
 # Az aktuális és az előző változat marad meg
 for dir in "$BASE"/app-*; do
   [[ "$dir" == "$NEW" || "$dir" == "$OLD" ]] || rm -rf -- "$dir"

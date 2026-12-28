@@ -8,7 +8,9 @@ import ClientPage from './views/ClientPage'
 import ClientView from './views/ClientView'
 import History from './views/History'
 import PeopleView from './views/PeopleView'
+import PrivacyView from './views/PrivacyView'
 import ProgressView from './views/ProgressView'
+import { TermsView } from './views/Terms'
 import WeekView from './views/WeekView'
 
 const readHash = () => window.location.hash.replace(/^#\/?/, '')
@@ -35,6 +37,7 @@ export default function App() {
     }
   }, [])
 
+  if (page === 'adatkezeles') return <PrivacyView />
   if (user === undefined) {
     return (
       <div className="grid min-h-svh place-content-center gap-4 p-6 text-center text-dust">
@@ -44,6 +47,8 @@ export default function App() {
     )
   }
   if (!user) return <AuthView onSignedIn={() => { window.location.hash = ''; loadUser() }} />
+
+  if (user.needsTerms) return <TermsView user={user} onAccepted={loadUser} onSignedOut={() => setUser(null)} />
 
   const coach = user.role !== 'client'
   const links = coach
@@ -71,10 +76,10 @@ export default function App() {
         </div>
       </header>
       <main className="mx-auto max-w-[1500px] px-4 py-8 md:px-8 md:py-10">
-        {current === 'fiok' ? <AccountView user={user} onSignedOut={() => setUser(null)} />
+        {current === 'fiok' ? <AccountView user={user} onChanged={loadUser} onSignedOut={() => setUser(null)} />
           : current === 'naplo' ? <><h1 className="mb-8 text-4xl md:text-5xl">Napló</h1><History path="/my/history" /></>
           : current === 'fejlodes' ? <ProgressView />
-          : !coach ? <ClientView />
+          : !coach ? <ClientView healthConsent={user.healthConsent} />
           : clientId ? <ClientPage key={clientId} id={clientId} user={user} />
           : current === 'emberek' ? <PeopleView user={user} />
           : <WeekView user={user} />}

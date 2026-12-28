@@ -46,8 +46,26 @@ function InviteForm({ admin, trainers, onCreated }) {
   )
 }
 
+/** Only for a request of the person; the username has to be typed, so a slip can't delete anyone. */
+function DeletePerson({ person, onDeleted, onCancel }) {
+  const [username, setUsername] = useState('')
+  const { busy, error, run } = useAction()
+  return (
+    <form className="mt-2 space-y-3 rounded-md bg-raised p-4" onSubmit={(e) => { e.preventDefault(); run(async () => { await api('DELETE', `/users/${person.id}`, { username }); await onDeleted() }) }}>
+      <p>Csak akkor töröld, ha {person.name} kérte. {person.role === 'client' ? 'A teljes naplója elvész, és nem hozható vissza.' : 'A kliensei naplója megmarad a neve nélkül, a kliensek pedig hozzád kerülnek. Nem vonható vissza.'}</p>
+      <Field label={`Írd be a felhasználónevét: ${person.username}`}><input className="field max-w-xs" required autoFocus autoComplete="off" autoCapitalize="none" value={username} onChange={(e) => setUsername(e.target.value)} /></Field>
+      <ErrorText>{error}</ErrorText>
+      <div className="flex flex-wrap items-center gap-5">
+        <button className="btn-quiet border-alarm text-alarm" disabled={busy}>Végleg törlöm</button>
+        <button type="button" className="link" onClick={onCancel}>Mégse</button>
+      </div>
+    </form>
+  )
+}
+
 function Person({ person, admin, trainers, onChanged }) {
   const [temporary, setTemporary] = useState('')
+  const [deleting, setDeleting] = useState(false)
   const { busy, error, run } = useAction()
   const change = (body) => run(async () => { await api('PATCH', `/users/${person.id}`, body); onChanged() })
   return (
@@ -70,8 +88,10 @@ function Person({ person, admin, trainers, onChanged }) {
         {admin && person.role !== 'admin' && (person.active
           ? <ConfirmButton disabled={busy} question="Nem tud majd belépni." onConfirm={() => change({ active: false })}>Letiltom</ConfirmButton>
           : <button className="link" disabled={busy} onClick={() => change({ active: true })}>Visszaengedem</button>)}
+        {admin && person.role !== 'admin' && !deleting && <button className="link text-alarm" onClick={() => setDeleting(true)}>Törlés</button>}
       </div>
       <ErrorText>{error}</ErrorText>
+      {deleting && <DeletePerson person={person} onDeleted={onChanged} onCancel={() => setDeleting(false)} />}
       {temporary && (
         <div className="mt-2 flex flex-wrap items-center gap-3 rounded-md bg-raised p-3">
           <p className="text-sm">Ideiglenes jelszó, csak most látod: <strong className="figure text-lg tracking-wider select-all">{temporary}</strong></p>

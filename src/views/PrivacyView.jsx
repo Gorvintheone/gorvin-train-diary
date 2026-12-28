@@ -1,0 +1,62 @@
+import legal from '../../server/legal.json'
+
+// Shown while the app is still in development; deploy/kiadas.sh won't publish with a gap
+const Fact = ({ children }) => children || <mark className="bg-alarm px-1 text-ink">[még hiányzik]</mark>
+
+const DATA = [
+  ['Név, felhasználónév, titkosított jelszó, edződ, és hogy mikor mit fogadtál el', 'A fiókod működtetése', 'A szolgáltatás nyújtása, GDPR 6. cikk (1) b)'],
+  ['Kiosztott edzések, elvégzés, időtartam, egyéni csúcsok, az edző válaszai', 'Az edzésnapló vezetése', 'A szolgáltatás nyújtása, GDPR 6. cikk (1) b)'],
+  ['Pulzus, alvás, energia, izomláz, valamint amit a kommentben az egészségedről írsz', 'Hogy az edződ hozzád igazítsa az edzést', 'Kifejezett hozzájárulásod, GDPR 6. cikk (1) a) és 9. cikk (2) a)'],
+  ['IP-cím a szervernaplóban és a belépési próbálkozásoknál', 'Az oldal védelme', 'Jogos érdek: a biztonságos működés, GDPR 6. cikk (1) f)'],
+]
+
+const Part = ({ title, children }) => (
+  <section>
+    <h2 className="mb-2 text-xl">{title}</h2>
+    <div className="space-y-3 leading-relaxed">{children}</div>
+  </section>
+)
+
+export default function PrivacyView() {
+  return (
+    <main className="mx-auto max-w-3xl space-y-10 px-5 py-10 md:py-16">
+      <div>
+        <a href="#/" className="link inline-flex items-center">← Az appba</a>
+        <h1 className="mt-4 text-4xl md:text-5xl">Adatkezelési tájékoztató</h1>
+        <p className="mt-3 text-dust">Változat: {legal.version}</p>
+      </div>
+      <Part title="Ki kezeli az adataidat?">
+        <p><Fact>{legal.operator}</Fact>, e-mail: <Fact>{legal.email}</Fact>. Az app ingyenes tesztverzió, 18 éven felülieknek.</p>
+      </Part>
+      <Part title="Milyen adatot, miért?">
+        <ul className="border-t border-line">
+          {DATA.map(([what, why, basis]) => (
+            <li key={what} className="border-b border-line py-4">
+              <p className="font-bold">{what}</p>
+              <p className="mt-1">{why}</p>
+              <p className="mt-1 text-sm text-dust">Jogalap: {basis}</p>
+            </li>
+          ))}
+        </ul>
+      </Part>
+      <Part title="Ki látja?">
+        <p>Te, az edződ és az app főadminja. A kommentedet, a pulzusodat és azt, hogy hogy vagy, más kliens nem látja. Ha edzőt váltasz, a korábbi edződ a saját maga által írt edzéseidet és az azokhoz írt naplódat továbbra is látja.</p>
+        <p>A terem kijelzőjén az aznapi edzés mellett ott lehet a neved, és hogy kész vagy-e vele.</p>
+        <p>Az adatokat itt tároljuk: <Fact>{legal.hosting}</Fact>. Nem adjuk el, és reklámra nem használjuk.</p>
+      </Part>
+      <Part title="Meddig marad meg?">
+        <p>Amíg van fiókod. Ha törlöd, az adataid azonnal kikerülnek az appból, a biztonsági mentésekből pedig 30 napon belül. A szervernaplók {legal.serverLogDays} nap után törlődnek.</p>
+      </Part>
+      <Part title="Kötelező megadni?">
+        <p>A név, a felhasználónév és a jelszó kell a fiókhoz. Az egészségügyi adatok önkéntesek, nélkülük is használhatod a naplót.</p>
+      </Part>
+      <Part title="Jogaid">
+        <p>Kérheted az adataid másolatát, javítását, törlését, a kezelésük korlátozását és hordozható formában való kiadását, és tiltakozhatsz a jogos érdeken alapuló kezelés ellen. A hozzájárulásod bármikor visszavonhatod a Fiók oldalon. Ez a korábbi adatkezelést nem teszi jogellenessé. Egy hónapon belül válaszolunk.</p>
+        <p>Panaszt a Nemzeti Adatvédelmi és Információszabadság Hatóságnál (<a className="text-lilac underline" href="https://www.naih.hu" rel="noreferrer">naih.hu</a>) tehetsz, és bírósághoz is fordulhatsz.</p>
+      </Part>
+      <Part title="Süti">
+        <p>Egyetlen süti van, amely belépve tart. Automatikus döntés vagy profilalkotás nincs.</p>
+      </Part>
+    </main>
+  )
+}

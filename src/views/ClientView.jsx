@@ -7,7 +7,7 @@ import { CheckinForm } from './Checkin'
 import { ReplyText } from './Reply'
 import { WeekNav } from './WeekView'
 
-function WorkoutLog({ workout, onSaved, onReplySeen, unsaved }) {
+function WorkoutLog({ workout, onSaved, onReplySeen, unsaved, healthConsent }) {
   const { log } = workout
   const [form, setForm] = useState({
     clientNote: log.clientNote,
@@ -28,7 +28,7 @@ function WorkoutLog({ workout, onSaved, onReplySeen, unsaved }) {
   const save = (status) => run(async () => {
     await api('PUT', `/my/${log.id}`, { ...form, status })
     unsaved.current = false
-    setMessage(status === 'done' ? 'Elmentve, az edződ is látja.' : 'Elmentve, később folytathatod.')
+    setMessage(status === 'done' ? 'Elmentve, az edződ és a főadmin látja.' : 'Elmentve, később folytathatod.')
     await onSaved()
   })
 
@@ -58,16 +58,17 @@ function WorkoutLog({ workout, onSaved, onReplySeen, unsaved }) {
       <form className="space-y-6 self-start rounded-md bg-panel p-5" onSubmit={(e) => { e.preventDefault(); save('done') }}>
         <h3 className="text-xl">Hogy ment?</h3>
         <ReplyText entry={log} />
-        <Field label="Komment" hint="Csak az edződ látja, a többiek nem."><textarea className="field" rows={6} maxLength={2000} placeholder="Milyen volt, mekkora súllyal ment, mi fájt" value={form.clientNote} onChange={(e) => patch({ clientNote: e.target.value })} /></Field>
+        <Field label="Komment" hint={healthConsent ? 'Az edződ és a főadmin látja, a többiek nem.' : 'Az edződ és a főadmin látja, a többiek nem. Az egészségedről ide ne írj, mert ahhoz nem járultál hozzá.'}><textarea className="field" rows={6} maxLength={2000} placeholder="Milyen volt, mekkora súllyal ment" value={form.clientNote} onChange={(e) => patch({ clientNote: e.target.value })} /></Field>
         <div>
           <div className="grid grid-cols-3 gap-2">
-            {[['durationMin', 'Perc', 1, 600], ['hrAvg', 'Átlagpulzus', 30, 250], ['hrMax', 'Max pulzus', 30, 250]].map(([key, label, min, max]) => (
+            {[['durationMin', 'Perc', 1, 600], ['hrAvg', 'Átlagpulzus', 30, 250], ['hrMax', 'Max pulzus', 30, 250]].filter(([key]) => healthConsent || key === 'durationMin').map(([key, label, min, max]) => (
               <label key={key} className="flex flex-col justify-end">
                 <span className="label">{label}</span>
                 <input className="field figure text-xl" type="number" inputMode="numeric" min={min} max={max} value={form[key]} onChange={(e) => patch({ [key]: e.target.value })} />
               </label>
             ))}
           </div>
+          {healthConsent && <>
           <label className="btn-quiet mt-3 w-full focus-within:border-lilac">
             Pulzus beolvasása óráról (TCX)
             <input type="file" accept=".tcx" className="sr-only" onChange={importFile} />
@@ -77,6 +78,7 @@ function WorkoutLog({ workout, onSaved, onReplySeen, unsaved }) {
             <p className="mt-1">Garmin: a Garmin Connect weboldalán nyisd meg az edzést, és a fogaskeréknél válaszd a TCX exportot.</p>
             <p className="mt-1">Polar: a Polar Flow weboldalán, a Naplóban nyisd meg az edzést, és az Exportálásnál válaszd a TCX-et.</p>
           </details>
+          </>}
         </div>
         <ErrorText>{error}</ErrorText>
         <p role="status" className="text-sm font-semibold text-lilac empty:hidden">{message}</p>
@@ -89,7 +91,7 @@ function WorkoutLog({ workout, onSaved, onReplySeen, unsaved }) {
   )
 }
 
-export default function ClientView() {
+export default function ClientView({ healthConsent }) {
   const [day, setDay] = useState(today)
   const days = weekOf(day)
   const [from, to] = [days[0], days[6]]
@@ -113,7 +115,7 @@ export default function ClientView() {
   const news = (replies.data?.replies ?? []).filter((reply) => reply.date !== day)
   const pick = (date) => { unsaved.current = false; setDay(date) }
   const { streak = 0 } = progress.data ?? {}
-  const asks = day === today() && list.some((w) => w.checkin || w.log.status !== 'done')
+  const asks = healthConsent && day === today() && list.some((w) => w.checkin || w.log.status !== 'done')
 
   return (
     <>
@@ -158,7 +160,7 @@ export default function ClientView() {
         </div>
       )}
       {asks && <CheckinForm checkin={list[0].checkin} date={day} onSaved={reload} />}
-      <div className="space-y-20">{list.map((workout) => <WorkoutLog key={workout.log.id} workout={workout} onSaved={() => Promise.all([reload(), progress.reload()])} onReplySeen={replies.reload} unsaved={unsaved} />)}</div>
+      <div className="space-y-20">{list.map((workout) => <WorkoutLog key={workout.log.id} workout={workout} onSaved={() => Promise.all([reload(), progress.reload()])} onReplySeen={replies.reload} unsaved={unsaved} healthConsent={healthConsent} />)}</div>
     </>
   )
 }

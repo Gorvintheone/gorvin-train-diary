@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import brand from '../../brand.json'
 import { api } from '../lib/api'
 import { ErrorText, Field, useAction } from '../ui'
+import { NO_TERMS, PrivacyLink, TermsFields } from './Terms'
 
 export default function AuthView({ onSignedIn }) {
   const [linkCode] = useState(() => new URLSearchParams(window.location.search).get('meghivo') ?? '')
@@ -9,6 +10,7 @@ export default function AuthView({ onSignedIn }) {
   const [code, setCode] = useState(linkCode)
   const [invite, setInvite] = useState(null)
   const [form, setForm] = useState({ name: '', username: '', password: '' })
+  const [terms, setTerms] = useState(NO_TERMS)
   const { busy, error, setError, run } = useAction()
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
 
@@ -26,7 +28,7 @@ export default function AuthView({ onSignedIn }) {
     if (mode === 'invite') return openInvite(code)
     run(async () => {
       if (mode === 'login') await api('POST', '/login', { username: form.username, password: form.password })
-      else await api('POST', '/register', { ...form, code })
+      else await api('POST', '/register', { ...form, ...terms, code })
       window.history.replaceState(null, '', window.location.pathname)
       onSignedIn()
     })
@@ -65,6 +67,7 @@ export default function AuthView({ onSignedIn }) {
               <Field label="Neved"><input className="field" required autoComplete="name" value={form.name} onChange={set('name')} /></Field>
               <Field label="Felhasználónév" hint="Ezzel lépsz majd be."><input className="field" required minLength={3} autoComplete="username" autoCapitalize="none" value={form.username} onChange={set('username')} /></Field>
               <Field label="Jelszó" hint="Legalább 8 karakter."><input className="field" type="password" required minLength={8} autoComplete="new-password" value={form.password} onChange={set('password')} /></Field>
+              <TermsFields value={terms} onChange={setTerms} client={invite.role === 'client'} />
             </>
           )}
           <ErrorText>{error}</ErrorText>
@@ -73,6 +76,7 @@ export default function AuthView({ onSignedIn }) {
             {mode === 'login' ? 'Meghívókódom van' : 'Már van fiókom'}
           </button>
           {mode === 'login' && <p className="text-sm text-dust">Elfelejtetted a jelszavad? Az edződ tud újat adni.</p>}
+          {mode !== 'register' && <p className="text-sm"><PrivacyLink /></p>}
         </form>
       </div>
     </div>

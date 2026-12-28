@@ -47,7 +47,7 @@ export function CheckinForm({ checkin, date, onSaved }) {
   return (
     <form onSubmit={submit} className="mb-10 rounded-md bg-panel p-5">
       <h2 className="text-xl">Hogy vagy ma?</h2>
-      <p className="mt-1 mb-5 text-sm text-dust">Csak az edződ látja, ebből tudja, mennyire terhelhet.</p>
+      <p className="mt-1 mb-5 text-sm text-dust">Az edződ és a főadmin látja. Az edződ ebből tudja, mennyire terhelhet.</p>
       <div className="grid gap-5 md:grid-cols-3 md:gap-8">
         {QUESTIONS.map(({ key, label, low, high }) => (
           <fieldset key={key}>

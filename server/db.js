@@ -76,12 +76,25 @@ const SCHEMA = [
     lower_better INTEGER NOT NULL DEFAULT 0,
     date TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS consents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    kind TEXT NOT NULL CHECK (kind IN ('adult', 'notice', 'health')),
+    granted INTEGER NOT NULL,
+    version TEXT NOT NULL,
+    at INTEGER NOT NULL
+  )`,
   `CREATE INDEX IF NOT EXISTS records_by_client ON records(client_id)`,
 ];
 
 // Columns that came after the first release. Only ever add here: live databases
 // are upgraded in place, and the previous version must still run on the result.
 const ADDED_COLUMNS = {
+  users: {
+    terms_version: `TEXT NOT NULL DEFAULT ''`,
+    health_consent: 'INTEGER', // null until asked
+    deleted_at: 'INTEGER', // only coaches: the row stays, without a name, under the workouts they wrote
+  },
   assignments: {
     coach_reply: `TEXT NOT NULL DEFAULT ''`,
     coach_reply_by: 'INTEGER REFERENCES users(id)',
@@ -104,6 +117,8 @@ export async function openDb({ url, authToken }) {
   const client = createClient({ url, authToken });
   await client.batch(SCHEMA, 'write');
   await addColumns(client);
+  // The label is somebody's name, and nothing needs it once the invite is used
+  await client.execute(`UPDATE invites SET label = '' WHERE used_at IS NOT NULL AND label <> ''`);
   return {
     client,
     all: async (sql, args = []) => (await client.execute({ sql, args })).rows,

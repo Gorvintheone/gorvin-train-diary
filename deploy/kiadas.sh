@@ -8,6 +8,8 @@ set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 [[ -z "$(git status --porcelain)" ]] || { echo "Előbb commitold a módosításaidat."; exit 1; }
+# Hiányos adatkezelési tájékoztatóval nem kerülhet ki
+node -e 'const l = require("./server/legal.json"); const gaps = ["operator", "email", "hosting"].filter((key) => !l[key]); if (gaps.length) { console.error("Előbb töltsd ki a server/legal.json fájlban: " + gaps.join(", ")); process.exit(1) }'
 VERSION="$(git rev-parse --short HEAD)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT

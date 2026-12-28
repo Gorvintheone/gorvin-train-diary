@@ -37,7 +37,7 @@ export function ReplyEditor({ workoutId, entry, onSaved }) {
       ) : (
         <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); send(draft) }}>
           <label>
-            <span className="label">Válaszod{entry.clientName ? `, csak ${entry.clientName} látja` : ''}</span>
+            <span className="label">Válaszod{entry.clientName ? `, ${entry.clientName} és a főadmin látja` : ''}</span>
             <textarea className="field" rows={3} maxLength={1000} autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} />
           </label>
           <div className="flex flex-wrap items-center gap-4">

@@ -6,6 +6,7 @@ import { after, before, test } from 'node:test';
 import { createApp } from './app.js';
 import { ensureAdmin, openDb } from './db.js';
 
+const TERMS = { adult: true, notice: true, health: true };
 const PASSWORD = 'teszt-jelszo-1';
 let base, db, dir, server;
 let admin, trainerA, trainerB, clientA, clientB;
@@ -28,7 +29,7 @@ function session() {
 async function join(inviter, invite, username) {
   const { body } = await inviter('POST', '/api/invites', invite);
   const call = session();
-  const result = await call('POST', '/api/register', { code: body.code, name: username, username, password: PASSWORD });
+  const result = await call('POST', '/api/register', { code: body.code, name: username, username, password: PASSWORD, ...TERMS });
   assert.equal(result.status, 201);
   return Object.assign(call, { id: result.body.user.id, user: result.body.user, code: body.code });
 }
@@ -83,7 +84,7 @@ test('two simultaneous registrations cannot share a code', async () => {
   const { body } = await trainerA('POST', '/api/invites', { role: 'client' });
   const results = await Promise.all(
     ['par.egy', 'par.ketto'].map((username) =>
-      session()('POST', '/api/register', { code: body.code, name: username, username, password: PASSWORD }),
+      session()('POST', '/api/register', { code: body.code, name: username, username, password: PASSWORD, ...TERMS }),
     ),
   );
   assert.equal(results.filter((result) => result.status === 201).length, 1);
@@ -91,7 +92,7 @@ test('two simultaneous registrations cannot share a code', async () => {
 
 test('a taken username leaves the invite usable', async () => {
   const { body } = await trainerA('POST', '/api/invites', { role: 'client' });
-  const form = { code: body.code, name: 'Valaki', password: PASSWORD };
+  const form = { code: body.code, name: 'Valaki', password: PASSWORD, ...TERMS };
   assert.equal((await session()('POST', '/api/register', { ...form, username: 'KLIENS.A' })).status, 409);
   assert.equal((await session()('POST', '/api/register', { ...form, username: 'szabad' })).status, 201);
 });

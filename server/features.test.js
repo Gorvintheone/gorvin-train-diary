@@ -8,6 +8,7 @@ import { createApp } from './app.js';
 import { ensureAdmin, openDb } from './db.js';
 import { badges, groupRecords, streaks } from './progress.js';
 
+const TERMS = { adult: true, notice: true, health: true };
 const PASSWORD = 'teszt-jelszo-1';
 const TODAY = new Date().toISOString().slice(0, 10);
 let base, db, dir, server;
@@ -30,7 +31,7 @@ function session() {
 async function join(inviter, role, username) {
   const { code } = (await inviter('POST', '/api/invites', { role })).body;
   const call = session();
-  const { body } = await call('POST', '/api/register', { code, name: username, username, password: PASSWORD });
+  const { body } = await call('POST', '/api/register', { code, name: username, username, password: PASSWORD, ...TERMS });
   return Object.assign(call, { id: body.user.id });
 }
 

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import bcrypt from 'bcryptjs';
+import legal from './legal.json' with { type: 'json' };
 import { badges, fold, groupRecords, streaks } from './progress.js';
 import * as v from './validate.js';
 
@@ -72,6 +73,9 @@ const publicLog = (row) => ({
 const publicCheckin = (row) =>
   row.sleep ? { sleep: row.sleep, energy: row.energy, soreness: row.soreness } : null;
 
+// The admin runs the app, so there is nobody to accept the notice from
+const needsTerms = (user) => user.role !== 'admin' && user.terms_version !== legal.version;
+
 const publicWorkout = (row) => ({
   id: row.id,
   trainerId: row.trainer_id,
@@ -125,6 +129,7 @@ export function createApp(db, { production = false, distDir } = {}) {
     const expires = Date.now() + SESSION_DAYS * DAY;
     await db.batch([
       { sql: 'DELETE FROM sessions WHERE expires_at < ?', args: [Date.now()] },
+      { sql: 'DELETE FROM invites WHERE used_at IS NULL AND expires_at < ?', args: [Date.now()] },
       { sql: 'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', args: [sha256(token), userId, expires] },
     ]);
     res.cookie(COOKIE, token, { ...cookieOptions, maxAge: SESSION_DAYS * DAY });
@@ -136,6 +141,38 @@ export function createApp(db, { production = false, distDir } = {}) {
       .map((part) => part.trim())
       .find((part) => part.startsWith(`${COOKIE}=`))
       ?.slice(COOKIE.length + 1);
+
+  // ---------- Consent ----------
+
+  function readTerms(body, role) {
+    if (body?.adult !== true) fail(400, 'Az appot csak 18 éven felüliek használhatják.');
+    if (body?.notice !== true) fail(400, 'Előbb olvasd el az adatkezelési tájékoztatót.');
+    return { health: role === 'client' ? body.health === true : null };
+  }
+
+  const consentRow = (userId, kind, granted) => ({
+    sql: 'INSERT INTO consents (user_id, kind, granted, version, at) VALUES (?, ?, ?, ?, ?)',
+    args: [userId, kind, Number(granted), legal.version, Date.now()],
+  });
+
+  /** Without consent no health data may stay behind, so a "no" also removes it. */
+  const healthStatements = (userId, granted) => [
+    consentRow(userId, 'health', granted),
+    { sql: 'UPDATE users SET health_consent = ? WHERE id = ?', args: [Number(granted), userId] },
+    ...(granted
+      ? []
+      : [
+          { sql: 'UPDATE assignments SET hr_avg = NULL, hr_max = NULL WHERE client_id = ?', args: [userId] },
+          { sql: 'DELETE FROM checkins WHERE client_id = ?', args: [userId] },
+        ]),
+  ];
+
+  const termsStatements = (userId, { health }) => [
+    consentRow(userId, 'adult', true),
+    consentRow(userId, 'notice', true),
+    { sql: 'UPDATE users SET terms_version = ? WHERE id = ?', args: [legal.version, userId] },
+    ...(health === null ? [] : healthStatements(userId, health)),
+  ];
 
   // ---------- Public routes ----------
 
@@ -182,6 +219,7 @@ export function createApp(db, { production = false, distDir } = {}) {
     const invite = await findInvite(req, req.body?.code);
     const name = v.text(req.body.name, 'Név', { min: 2, max: 60 });
     const username = v.username(req.body.username);
+    const terms = readTerms(req.body, invite.role);
     const hash = await bcrypt.hash(v.password(req.body.password), 12);
 
     // Claim first, so that two people can't both use the same code
@@ -199,6 +237,10 @@ export function createApp(db, { production = false, distDir } = {}) {
       if (String(error.message).includes('UNIQUE')) fail(409, 'Ez a felhasználónév már foglalt.');
       throw error;
     }
+    await db.batch([
+      { sql: `UPDATE invites SET label = '' WHERE id = ?`, args: [invite.id] },
+      ...termsStatements(userId, terms),
+    ]);
     await startSession(res, userId);
     res.status(201).json({ user: publicUser(await db.get('SELECT * FROM users WHERE id = ?', [userId])) });
   });
@@ -228,7 +270,127 @@ export function createApp(db, { production = false, distDir } = {}) {
   api.get('/me', async (req, res) => {
     const trainer =
       req.user.trainer_id && (await db.get('SELECT name FROM users WHERE id = ?', [req.user.trainer_id]));
-    res.json({ user: { ...publicUser(req.user), trainerName: trainer?.name ?? null } });
+    res.json({
+      user: {
+        ...publicUser(req.user),
+        trainerName: trainer?.name ?? null,
+        needsTerms: needsTerms(req.user),
+        healthConsent: req.user.health_consent === 1,
+      },
+    });
+  });
+
+  api.post('/me/terms', only('trainer', 'client'), async (req, res) => {
+    await db.batch(termsStatements(req.user.id, readTerms(req.body, req.user.role)));
+    res.json({ ok: true });
+  });
+
+  api.put('/me/health-consent', only('client'), async (req, res) => {
+    const granted = req.body?.granted === true;
+    const statements = healthStatements(req.user.id, granted);
+    if (!granted && req.body?.deleteComments === true) {
+      statements.push({
+        sql: `UPDATE assignments SET client_note = '', coach_reply = '', coach_reply_by = NULL, reply_seen = 1 WHERE client_id = ?`,
+        args: [req.user.id],
+      });
+    }
+    await db.batch(statements);
+    res.json({ ok: true });
+  });
+
+  /** Everything the app knows about the user, in a file other programs can read too. */
+  api.get('/me/export', async (req, res) => {
+    const { id } = req.user;
+    const isoTime = (ms) => (ms ? new Date(ms).toISOString() : null);
+    const log = await db.all(
+      `SELECT a.*, w.date, w.title, w.notes, t.name AS trainer_name, r.name AS reply_by_name
+       FROM assignments a JOIN workouts w ON w.id = a.workout_id JOIN users t ON t.id = w.trainer_id
+       LEFT JOIN users r ON r.id = a.coach_reply_by WHERE a.client_id = ? ORDER BY w.date, w.id`,
+      [id],
+    );
+    const trainer = req.user.trainer_id && (await db.get('SELECT name FROM users WHERE id = ?', [req.user.trainer_id]));
+    const groups = await db.all('SELECT id, name FROM groups WHERE owner_id = ?', [id]);
+    const consents = await db.all('SELECT kind, granted, version, at FROM consents WHERE user_id = ? ORDER BY id', [id]);
+    const data = {
+      keszult: new Date().toISOString(),
+      fiok: {
+        nev: req.user.name,
+        felhasznalonev: req.user.username,
+        szerep: req.user.role,
+        edzo: trainer?.name ?? null,
+        regisztralt: isoTime(req.user.created_at),
+      },
+      hozzajarulasok: consents.map((row) => ({ mi: row.kind, megadva: Boolean(row.granted), szovegvaltozat: row.version, mikor: isoTime(row.at) })),
+      naplo: log.map((row) => ({
+        nap: row.date,
+        edzes: row.title,
+        terv: row.notes,
+        edzo: row.trainer_name,
+        kesz: row.status === 'done',
+        komment: row.client_note,
+        atlagpulzus: row.hr_avg,
+        maxPulzus: row.hr_max,
+        perc: row.duration_min,
+        edzoValasza: row.coach_reply,
+        valaszolt: row.reply_by_name,
+      })),
+      hogyVagyMa: (await db.all('SELECT * FROM checkins WHERE client_id = ? ORDER BY date', [id])).map((row) => ({
+        nap: row.date, alvas: row.sleep, energia: row.energy, izomlaz: row.soreness,
+      })),
+      csucsok: (await db.all('SELECT * FROM records WHERE client_id = ? ORDER BY date, id', [id])).map((row) => ({
+        nap: row.date, gyakorlat: row.name, eredmeny: row.value, egyseg: row.unit,
+      })),
+      irtEdzesek: (await db.all('SELECT date, title, notes FROM workouts WHERE trainer_id = ? ORDER BY date, id', [id])).map((row) => ({
+        nap: row.date, edzes: row.title, terv: row.notes,
+      })),
+      csoportok: groups.map((group) => group.name),
+    };
+    res.set('Content-Disposition', 'attachment; filename="edzesnaplo-adataim.json"').json(data);
+  });
+
+  const deleteLogin = (id) => [
+    { sql: 'DELETE FROM consents WHERE user_id = ?', args: [id] },
+    { sql: 'DELETE FROM sessions WHERE user_id = ?', args: [id] },
+  ];
+
+  const deleteClient = (id) =>
+    db.batch([
+      { sql: 'DELETE FROM assignments WHERE client_id = ?', args: [id] },
+      { sql: 'DELETE FROM checkins WHERE client_id = ?', args: [id] },
+      { sql: 'DELETE FROM records WHERE client_id = ?', args: [id] },
+      { sql: 'DELETE FROM group_members WHERE client_id = ?', args: [id] },
+      ...deleteLogin(id),
+      { sql: 'DELETE FROM users WHERE id = ?', args: [id] },
+    ]);
+
+  /** The clients' diaries stay, only the coach's name disappears; the clients go to the admin. */
+  async function deleteTrainer(id) {
+    const admin = await db.get(`SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1`);
+    await db.batch([
+      { sql: 'UPDATE users SET trainer_id = ? WHERE trainer_id = ?', args: [admin.id, id] },
+      { sql: 'DELETE FROM invites WHERE used_at IS NULL AND (trainer_id = ? OR created_by = ?)', args: [id, id] },
+      { sql: 'DELETE FROM group_members WHERE group_id IN (SELECT id FROM groups WHERE owner_id = ?)', args: [id] },
+      { sql: 'DELETE FROM groups WHERE owner_id = ?', args: [id] },
+      { sql: 'DELETE FROM workouts WHERE trainer_id = ? AND id NOT IN (SELECT workout_id FROM assignments)', args: [id] },
+      ...deleteLogin(id),
+      {
+        sql: `UPDATE users SET name = 'Törölt edző', username = ?, password_hash = '', active = 0, terms_version = '', deleted_at = ? WHERE id = ?`,
+        args: [`torolt-${id}-${randomCode(6)}`, Date.now(), id],
+      },
+    ]);
+  }
+
+  const deleteUser = (user) => (user.role === 'client' ? deleteClient(user.id) : deleteTrainer(user.id));
+
+  api.delete('/me', only('trainer', 'client'), async (req, res) => {
+    const key = `delete|${req.user.id}`;
+    if (loginByUser.blocked(key)) fail(429, 'Túl sok próbálkozás. Próbáld újra 15 perc múlva.');
+    if (!(await bcrypt.compare(String(req.body?.password ?? ''), req.user.password_hash))) {
+      loginByUser.add(key);
+      fail(400, 'A jelszó nem stimmel.');
+    }
+    await deleteUser(req.user);
+    res.clearCookie(COOKIE, cookieOptions).json({ ok: true });
   });
 
   api.post('/logout', async (req, res) => {
@@ -262,13 +424,13 @@ export function createApp(db, { production = false, distDir } = {}) {
       admin ? [] : [req.user.id],
     );
     const trainers = admin
-      ? await db.all(`SELECT * FROM users WHERE role IN ('admin', 'trainer') ORDER BY role, name COLLATE NOCASE`)
+      ? await db.all(`SELECT * FROM users WHERE role IN ('admin', 'trainer') AND deleted_at IS NULL ORDER BY role, name COLLATE NOCASE`)
       : [req.user];
     res.json({ clients: clients.map(publicUser), trainers: trainers.map(publicUser) });
   });
 
   api.patch('/users/:id', only('admin'), async (req, res) => {
-    const target = await db.get(`SELECT * FROM users WHERE id = ? AND role <> 'admin'`, [req.params.id]);
+    const target = await db.get(`SELECT * FROM users WHERE id = ? AND role <> 'admin' AND deleted_at IS NULL`, [req.params.id]);
     if (!target) fail(404, 'Nincs ilyen felhasználó.');
     let trainerId = target.trainer_id;
     if (req.body?.trainerId !== undefined) {
@@ -284,8 +446,16 @@ export function createApp(db, { production = false, distDir } = {}) {
     res.json({ user: publicUser({ ...target, trainer_id: trainerId, active }) });
   });
 
+  api.delete('/users/:id', only('admin'), async (req, res) => {
+    const target = await db.get(`SELECT * FROM users WHERE id = ? AND role <> 'admin' AND deleted_at IS NULL`, [req.params.id]);
+    if (!target) fail(404, 'Nincs ilyen felhasználó.');
+    if (String(req.body?.username ?? '').trim().toLowerCase() !== target.username.toLowerCase()) fail(400, 'Nem ez a felhasználóneve.');
+    await deleteUser(target);
+    res.json({ ok: true });
+  });
+
   api.post('/users/:id/reset-password', coach, async (req, res) => {
-    const target = await db.get(`SELECT * FROM users WHERE id = ? AND role <> 'admin'`, [req.params.id]);
+    const target = await db.get(`SELECT * FROM users WHERE id = ? AND role <> 'admin' AND deleted_at IS NULL`, [req.params.id]);
     const allowed = target && (req.user.role === 'admin' || (target.role === 'client' && target.trainer_id === req.user.id));
     if (!allowed) fail(404, 'Nincs ilyen felhasználó.');
     const temporary = randomCode(10);
@@ -672,7 +842,12 @@ export function createApp(db, { production = false, distDir } = {}) {
 
   // ---------- How the client feels today ----------
 
+  const requireHealthConsent = (req) => {
+    if (req.user.health_consent !== 1) fail(403, 'Ehhez előbb hozzájárulás kell, a Fiók oldalon tudod megadni.');
+  };
+
   api.put('/my/checkin', only('client'), async (req, res) => {
+    requireHealthConsent(req);
     const date = v.date(req.body?.date);
     // One day of slack, because the server and the phone may be in different time zones
     if (Math.abs(Date.parse(date) - Date.now()) > 2 * DAY) fail(400, 'Ezt csak a mai napra lehet kitölteni.');
@@ -721,6 +896,7 @@ export function createApp(db, { production = false, distDir } = {}) {
     const done = body.status === 'done';
     const hrAvg = v.optionalInt(body.hrAvg, 'Átlagpulzus', 30, 250);
     const hrMax = v.optionalInt(body.hrMax, 'Max pulzus', 30, 250);
+    if (hrAvg || hrMax) requireHealthConsent(req);
     if (hrAvg && hrMax && hrAvg > hrMax) fail(400, 'Az átlagpulzus nem lehet nagyobb a maximumnál.');
     await db.run(
       `UPDATE assignments SET status = ?, client_note = ?, hr_avg = ?, hr_max = ?,

@@ -84,7 +84,7 @@ export default function ProgressView() {
       </div>
       <section className="mb-14">
         <h2 className="mb-2 text-2xl">Egyéni csúcsok</h2>
-        <p className="mb-4 text-dust">Írd be, ha új eredményed van. A mostani edződ is látja.</p>
+        <p className="mb-4 text-dust">Írd be, ha új eredményed van. A mostani edződ és a főadmin is látja.</p>
         <RecordForm records={data.records} onSaved={reload} />
         <ErrorText>{removal.error}</ErrorText>
         <Records records={data.records} onDelete={(id) => removal.run(async () => { await api('DELETE', `/my/records/${id}`); await reload() })} />
