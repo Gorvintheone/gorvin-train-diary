@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api } from '../lib/api'
 import { ErrorText, Field, useAction } from '../ui'
 
-export default function WorkoutEditor({ draft, clients, trainers, user, onSaved, onCancel }) {
+export default function WorkoutEditor({ draft, clients, groups, trainers, user, onSaved, onCancel }) {
   const [form, setForm] = useState({
     date: draft.date,
     title: draft.title ?? '',
@@ -23,6 +23,14 @@ export default function WorkoutEditor({ draft, clients, trainers, user, onSaved,
   const everyone = listed.length > 0 && chosen.length === listed.length
 
   const toggle = (id) => patch({ clientIds: chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id] })
+
+  const crews = groups
+    .map((group) => ({ ...group, clientIds: group.clientIds.filter((id) => available.has(id)) }))
+    .filter((group) => group.clientIds.length > 0)
+    .map((group) => ({ ...group, on: group.clientIds.every((id) => chosen.includes(id)) }))
+  const toggleGroup = ({ clientIds, on }) => patch({
+    clientIds: on ? chosen.filter((id) => locked.has(id) || !clientIds.includes(id)) : [...new Set([...chosen, ...clientIds])],
+  })
 
   const submit = (event) => {
     event.preventDefault()
@@ -60,6 +68,16 @@ export default function WorkoutEditor({ draft, clients, trainers, user, onSaved,
               <p className="text-sm text-dust">Még nincs kliensed. Az <a className="font-semibold text-lilac underline" href="#/emberek">Emberek</a> oldalon tudsz meghívni.</p>
             ) : (
               <>
+                {crews.length > 0 && (
+                  <div className="mb-3 flex flex-wrap gap-1.5">
+                    {crews.map((group) => (
+                      <button key={group.id} type="button" aria-pressed={group.on} onClick={() => toggleGroup(group)}
+                        className="btn-quiet aria-pressed:border-violet aria-pressed:bg-violet">
+                        {group.name} <span className="figure text-base">{group.clientIds.length}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <label className="flex min-h-11 items-center gap-3 border-b border-line font-semibold">
                   <input type="checkbox" className="size-5" checked={everyone} onChange={() => patch({ clientIds: everyone ? [...locked] : listed.map((c) => c.id) })} />
                   Mindenki

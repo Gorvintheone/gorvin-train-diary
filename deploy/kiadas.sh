@@ -12,7 +12,7 @@ VERSION="$(git rev-parse --short HEAD)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-git archive HEAD package.json package-lock.json index.html vite.config.js public src server deploy/nginx-csere.js | tar -x -C "$TMP"
+git archive HEAD package.json package-lock.json index.html brand.json vite.config.js public src server deploy/nginx-csere.js | tar -x -C "$TMP"
 cd "$TMP"
 npm ci --include=dev --no-fund --no-audit
 npm run build
@@ -21,7 +21,7 @@ npm ci --omit=dev --no-fund --no-audit --os=linux --libc=glibc --cpu=x64
 cp -R node_modules/@libsql/linux-x64-gnu "$TMP/x64-gnu"
 npm ci --omit=dev --no-fund --no-audit --os=linux --libc=glibc --cpu=arm64
 mv "$TMP/x64-gnu" node_modules/@libsql/linux-x64-gnu
-rm -rf src public index.html vite.config.js server/*.test.js
+rm -rf src public index.html brand.json vite.config.js server/*.test.js
 echo "$VERSION" >VERSION
 
 git init -q -b kiadas

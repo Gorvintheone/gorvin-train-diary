@@ -1,26 +1,29 @@
 import { api } from '../lib/api'
 import { monthDay, weekday } from '../lib/dates'
 import { ConfirmButton, ErrorText, useAction } from '../ui'
+import { CheckinLine } from './Checkin'
+import { logFacts } from './History'
+import { ReplyEditor } from './Reply'
 
-function Result({ entry }) {
-  const facts = [
-    entry.durationMin && `${entry.durationMin} perc`,
-    entry.hrAvg && `átlagpulzus ${entry.hrAvg}`,
-    entry.hrMax && `max ${entry.hrMax}`,
-  ].filter(Boolean)
+function Result({ entry, workoutId, linked, onSaved }) {
+  const facts = logFacts(entry)
   return (
     <li className="border-b border-line py-4">
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-lg font-bold">{entry.clientName}</span>
+        <span className="text-lg font-bold">
+          {linked ? <a className="underline decoration-line decoration-2 underline-offset-4 hover:decoration-violet" href={`#/kliens/${entry.clientId}`}>{entry.clientName}</a> : entry.clientName}
+        </span>
         <span className={`text-sm font-semibold ${entry.status === 'done' ? 'text-lilac' : 'text-dust'}`}>{entry.status === 'done' ? 'Kész' : 'Még nincs kész'}</span>
       </div>
-      {facts.length > 0 && <p className="figure mt-1 text-lg">{facts.join(' · ')}</p>}
-      {entry.clientNote && <p className="mt-2 border-l-3 border-violet pl-3 whitespace-pre-wrap">{entry.clientNote}</p>}
+      <CheckinLine checkin={entry.checkin} />
+      {facts && <p className="figure mt-1 text-lg">{facts}</p>}
+      {entry.clientNote && <p className="mt-2 border-l-3 border-violet pl-3 whitespace-pre-wrap [overflow-wrap:anywhere]">{entry.clientNote}</p>}
+      {entry.logged && <ReplyEditor workoutId={workoutId} entry={entry} onSaved={onSaved} />}
     </li>
   )
 }
 
-export default function WorkoutDetail({ workout, user, onBack, onEdit, onCopy, onDeleted }) {
+export default function WorkoutDetail({ workout, user, clients, onChanged, onBack, onEdit, onCopy, onDeleted }) {
   const { busy, error, run } = useAction()
   const logged = workout.assignments.some((a) => a.logged)
   return (
@@ -44,7 +47,9 @@ export default function WorkoutDetail({ workout, user, onBack, onEdit, onCopy, o
         <section>
           <h2 className="mb-2 text-xl">Hogy ment?</h2>
           {workout.assignments.length ? (
-            <ul className="border-t border-line">{workout.assignments.map((entry) => <Result key={entry.id} entry={entry} />)}</ul>
+            <ul className="border-t border-line">{workout.assignments.map((entry) => 
+              <Result key={entry.id} entry={entry} workoutId={workout.id} linked={clients.some((c) => c.id === entry.clientId)} onSaved={onChanged} />
+            )}</ul>
           ) : <p className="text-dust">Ezt az edzést még senki sem kapta meg. A Szerkesztésnél tudod kiosztani.</p>}
         </section>
       </div>

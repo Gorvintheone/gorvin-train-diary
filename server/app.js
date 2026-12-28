@@ -3,10 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import bcrypt from 'bcryptjs';
+import { badges, fold, groupRecords, streaks } from './progress.js';
 import * as v from './validate.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const SESSION_DAYS = 30;
+const HISTORY_PAGE = 30;
+const UNITS = ['kg', 'ismétlés', 'm', 'perc', 'mp'];
 const INVITE_DAYS = 14;
 const COOKIE = 'gorvin_session';
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomUUID(), 12);
@@ -61,7 +64,13 @@ const publicLog = (row) => ({
   hrMax: row.hr_max,
   durationMin: row.duration_min,
   completedAt: row.completed_at,
+  reply: row.coach_reply,
+  replyBy: row.reply_by_name ?? null,
+  replySeen: Boolean(row.reply_seen),
 });
+
+const publicCheckin = (row) =>
+  row.sleep ? { sleep: row.sleep, energy: row.energy, soreness: row.soreness } : null;
 
 const publicWorkout = (row) => ({
   id: row.id,
@@ -341,8 +350,11 @@ export function createApp(db, { production = false, distDir } = {}) {
       args,
     );
     const assignments = await db.all(
-      `SELECT a.*, c.name AS client_name FROM assignments a
+      `SELECT a.*, c.name AS client_name, r.name AS reply_by_name, h.sleep, h.energy, h.soreness
+       FROM assignments a
        JOIN users c ON c.id = a.client_id JOIN workouts w ON w.id = a.workout_id
+       LEFT JOIN users r ON r.id = a.coach_reply_by
+       LEFT JOIN checkins h ON h.client_id = a.client_id AND h.date = w.date
        WHERE ${where} ORDER BY c.name COLLATE NOCASE`,
       args,
     );
@@ -353,6 +365,7 @@ export function createApp(db, { production = false, distDir } = {}) {
         ...publicLog(a),
         clientId: a.client_id,
         clientName: a.client_name,
+        checkin: publicCheckin(a),
       })),
     }));
   }
@@ -363,14 +376,16 @@ export function createApp(db, { production = false, distDir } = {}) {
     return row;
   };
 
+  const ownClients = (user) =>
+    db.all(
+      `SELECT id FROM users WHERE role = 'client' AND active = 1 ${user.role === 'admin' ? '' : 'AND trainer_id = ?'}`,
+      user.role === 'admin' ? [] : [user.id],
+    );
+
   async function readWorkoutBody(req, alreadyAssigned = []) {
     const { body = {} } = req;
     const clientIds = v.ids(body.clientIds ?? []);
-    const admin = req.user.role === 'admin';
-    const mine = await db.all(
-      `SELECT id FROM users WHERE role = 'client' AND active = 1 ${admin ? '' : 'AND trainer_id = ?'}`,
-      admin ? [] : [req.user.id],
-    );
+    const mine = await ownClients(req.user);
     // A client who has since moved to another coach may stay on an existing workout
     const allowed = new Set([...mine.map((row) => row.id), ...alreadyAssigned]);
     if (!clientIds.every((id) => allowed.has(id))) fail(403, 'Csak a saját klienseidnek oszthatsz ki edzést.');
@@ -455,16 +470,248 @@ export function createApp(db, { production = false, distDir } = {}) {
     res.json({ ok: true });
   });
 
+  api.put('/workouts/:id/reply/:assignmentId', coach, async (req, res) => {
+    const workout = await ownWorkout(req);
+    const row = await db.get('SELECT * FROM assignments WHERE id = ? AND workout_id = ?', [req.params.assignmentId, workout.id]);
+    if (!row) fail(404, 'Nincs ilyen napló.');
+    if (!isLogged(row)) fail(409, 'Válaszolni akkor lehet, ha a kliens már írt a naplójába.');
+    const reply = v.text(req.body?.reply, 'Válasz', { max: 1000 });
+    await db.run('UPDATE assignments SET coach_reply = ?, coach_reply_by = ?, reply_seen = ? WHERE id = ?', [
+      reply,
+      reply ? req.user.id : null,
+      reply ? 0 : 1,
+      row.id,
+    ]);
+    res.json({ workout: (await listWorkouts('w.id = ?', [workout.id]))[0] });
+  });
+
+  const addWeek = (date, days) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
+
+  /** Copies the coach's own week; what is already there word for word is skipped. */
+  api.post('/workouts/copy-week', coach, async (req, res) => {
+    const from = v.date(req.body?.from);
+    const to = v.date(req.body?.to);
+    const shift = (Date.parse(to) - Date.parse(from)) / DAY;
+    if (shift === 0 || shift % 7 !== 0) fail(400, 'Egy másik hetet válassz.');
+    const allowed = new Set((await ownClients(req.user)).map((row) => row.id));
+    const tx = await db.client.transaction('write');
+    let copied = 0;
+    let skipped = 0;
+    try {
+      const between = 'SELECT * FROM workouts WHERE trainer_id = ? AND date BETWEEN ? AND ? ORDER BY date, id';
+      const source = (await tx.execute({ sql: between, args: [req.user.id, from, addWeek(from, 6)] })).rows;
+      const target = (await tx.execute({ sql: between, args: [req.user.id, to, addWeek(to, 6)] })).rows;
+      const key = (date, row) => JSON.stringify([date, row.title, row.notes]);
+      const present = new Set(target.map((row) => key(row.date, row)));
+      for (const workout of source) {
+        const date = addWeek(workout.date, shift);
+        if (present.has(key(date, workout))) {
+          skipped += 1;
+          continue;
+        }
+        const inserted = await tx.execute({
+          sql: 'INSERT INTO workouts (trainer_id, date, title, notes, created_at) VALUES (?, ?, ?, ?, ?)',
+          args: [req.user.id, date, workout.title, workout.notes, Date.now()],
+        });
+        const { rows } = await tx.execute({ sql: 'SELECT client_id FROM assignments WHERE workout_id = ?', args: [workout.id] });
+        for (const { client_id: clientId } of rows) {
+          if (!allowed.has(clientId)) continue;
+          await tx.execute({
+            sql: 'INSERT INTO assignments (workout_id, client_id) VALUES (?, ?)',
+            args: [Number(inserted.lastInsertRowid), clientId],
+          });
+        }
+        copied += 1;
+      }
+      await tx.commit();
+    } finally {
+      tx.close();
+    }
+    res.status(201).json({ copied, skipped });
+  });
+
+  // ---------- Groups ----------
+
+  async function listGroups(user) {
+    const allowed = new Set((await ownClients(user)).map((row) => row.id));
+    const groups = await db.all('SELECT * FROM groups WHERE owner_id = ? ORDER BY name COLLATE NOCASE', [user.id]);
+    const members = await db.all(
+      'SELECT m.* FROM group_members m JOIN groups g ON g.id = m.group_id WHERE g.owner_id = ?',
+      [user.id],
+    );
+    return groups.map((group) => ({
+      id: group.id,
+      name: group.name,
+      clientIds: members.filter((m) => m.group_id === group.id && allowed.has(m.client_id)).map((m) => m.client_id),
+    }));
+  }
+
+  async function saveGroup(req, id) {
+    const name = v.text(req.body?.name, 'Csoport neve', { min: 1, max: 40 });
+    const clientIds = v.ids(req.body?.clientIds ?? []);
+    const allowed = new Set((await ownClients(req.user)).map((row) => row.id));
+    if (!clientIds.every((clientId) => allowed.has(clientId))) fail(403, 'Csak a saját klienseid lehetnek a csoportban.');
+    const tx = await db.client.transaction('write');
+    try {
+      let groupId = id;
+      if (groupId) {
+        await tx.execute({ sql: 'UPDATE groups SET name = ? WHERE id = ?', args: [name, groupId] });
+        await tx.execute({ sql: 'DELETE FROM group_members WHERE group_id = ?', args: [groupId] });
+      } else {
+        const inserted = await tx.execute({ sql: 'INSERT INTO groups (owner_id, name) VALUES (?, ?)', args: [req.user.id, name] });
+        groupId = Number(inserted.lastInsertRowid);
+      }
+      for (const clientId of clientIds) {
+        await tx.execute({ sql: 'INSERT INTO group_members (group_id, client_id) VALUES (?, ?)', args: [groupId, clientId] });
+      }
+      await tx.commit();
+    } finally {
+      tx.close();
+    }
+    return { groups: await listGroups(req.user) };
+  }
+
+  const ownGroup = async (req) => {
+    const group = await db.get('SELECT id FROM groups WHERE id = ? AND owner_id = ?', [req.params.id, req.user.id]);
+    return group?.id ?? fail(404, 'Nincs ilyen csoport.');
+  };
+
+  api.get('/groups', coach, async (req, res) => res.json({ groups: await listGroups(req.user) }));
+  api.post('/groups', coach, async (req, res) => res.status(201).json(await saveGroup(req)));
+  api.put('/groups/:id', coach, async (req, res) => res.json(await saveGroup(req, await ownGroup(req))));
+  api.delete('/groups/:id', coach, async (req, res) => {
+    const id = await ownGroup(req);
+    await db.batch([
+      { sql: 'DELETE FROM group_members WHERE group_id = ?', args: [id] },
+      { sql: 'DELETE FROM groups WHERE id = ?', args: [id] },
+    ]);
+    res.json({ groups: await listGroups(req.user) });
+  });
+
+  // ---------- History and records, shared by the client and the coach ----------
+
+  /** `trainerId` limits the history to that coach's own workouts. */
+  async function history(clientId, query, trainerId) {
+    const rows = await db.all(
+      `SELECT a.*, w.id AS w_id, w.trainer_id, w.date, w.title, w.notes, t.name AS trainer_name,
+         r.name AS reply_by_name, h.sleep, h.energy, h.soreness
+       FROM assignments a JOIN workouts w ON w.id = a.workout_id JOIN users t ON t.id = w.trainer_id
+       LEFT JOIN users r ON r.id = a.coach_reply_by
+       LEFT JOIN checkins h ON h.client_id = a.client_id AND h.date = w.date
+       WHERE a.client_id = ? AND w.date <= ? ${trainerId ? 'AND w.trainer_id = ?' : ''} ORDER BY w.date DESC, w.id DESC`,
+      [clientId, v.date(query.today), ...(trainerId ? [trainerId] : [])],
+    );
+    const words = fold(v.text(query.q, 'Keresés', { max: 100 })).split(/\s+/).filter(Boolean);
+    const found = rows.filter((row) => {
+      const haystack = fold([row.title, row.notes, row.client_note, row.coach_reply].join('\n'));
+      return words.every((word) => haystack.includes(word));
+    });
+    const offset = v.optionalInt(query.offset, 'Lapozás', 0, 1_000_000) ?? 0;
+    return {
+      total: found.length,
+      workouts: found.slice(offset, offset + HISTORY_PAGE).map((row) => ({
+        ...publicWorkout({ ...row, id: row.w_id }),
+        log: publicLog(row),
+        checkin: publicCheckin(row),
+      })),
+    };
+  }
+
+  const recordsOf = async (clientId) => groupRecords(await db.all('SELECT * FROM records WHERE client_id = ?', [clientId]));
+
+  const ownClient = async (req) => {
+    const row = await db.get(`SELECT * FROM users WHERE id = ? AND role = 'client'`, [req.params.id]);
+    if (!row || (req.user.role !== 'admin' && row.trainer_id !== req.user.id)) fail(404, 'Nincs ilyen kliens.');
+    return row;
+  };
+
+  api.get('/clients/:id', coach, async (req, res) => {
+    const client = await ownClient(req);
+    res.json({ client: publicUser(client), records: await recordsOf(client.id) });
+  });
+
+  api.get('/clients/:id/history', coach, async (req, res) => {
+    const client = await ownClient(req);
+    res.json(await history(client.id, req.query, req.user.role === 'admin' ? null : req.user.id));
+  });
+
+  api.get('/my/history', only('client'), async (req, res) => res.json(await history(req.user.id, req.query)));
+
+  api.get('/my/progress', only('client'), async (req, res) => {
+    const today = v.date(req.query.today);
+    const rows = await db.all(
+      'SELECT w.date, a.status FROM assignments a JOIN workouts w ON w.id = a.workout_id WHERE a.client_id = ?',
+      [req.user.id],
+    );
+    const done = rows.filter((row) => row.status === 'done').length;
+    const streak = streaks(rows, today);
+    const records = await recordsOf(req.user.id);
+    res.json({ done, streak: streak.current, bestStreak: streak.best, records, badges: badges({ done, bestStreak: streak.best, records }) });
+  });
+
+  api.post('/my/records', only('client'), async (req, res) => {
+    const { body = {} } = req;
+    if (!UNITS.includes(body.unit)) fail(400, 'Válassz mértékegységet.');
+    const timed = body.unit === 'perc' || body.unit === 'mp';
+    await db.run('INSERT INTO records (client_id, name, value, unit, lower_better, date) VALUES (?, ?, ?, ?, ?, ?)', [
+      req.user.id,
+      v.text(body.name, 'Gyakorlat', { min: 1, max: 60 }).replace(/\s+/g, ' '),
+      v.amount(body.value),
+      body.unit,
+      Number(timed && body.lowerIsBetter === true),
+      v.date(body.date),
+    ]);
+    res.status(201).json({ ok: true });
+  });
+
+  api.delete('/my/records/:id', only('client'), async (req, res) => {
+    const result = await db.run('DELETE FROM records WHERE id = ? AND client_id = ?', [req.params.id, req.user.id]);
+    if (!result.rowsAffected) fail(404, 'Nincs ilyen csúcs.');
+    res.json({ ok: true });
+  });
+
+  // ---------- How the client feels today ----------
+
+  api.put('/my/checkin', only('client'), async (req, res) => {
+    const date = v.date(req.body?.date);
+    // One day of slack, because the server and the phone may be in different time zones
+    if (Math.abs(Date.parse(date) - Date.now()) > 2 * DAY) fail(400, 'Ezt csak a mai napra lehet kitölteni.');
+    await db.run(
+      `INSERT INTO checkins (client_id, date, sleep, energy, soreness) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (client_id, date) DO UPDATE SET sleep = excluded.sleep, energy = excluded.energy, soreness = excluded.soreness`,
+      [req.user.id, date, v.scale(req.body.sleep, 'Alvás'), v.scale(req.body.energy, 'Energia'), v.scale(req.body.soreness, 'Izomláz')],
+    );
+    res.json({ ok: true });
+  });
+
   // ---------- Workouts, as the client sees them ----------
+
+  api.get('/my/replies', only('client'), async (req, res) => {
+    const rows = await db.all(
+      `SELECT a.*, w.date, w.title, r.name AS reply_by_name FROM assignments a JOIN workouts w ON w.id = a.workout_id
+       LEFT JOIN users r ON r.id = a.coach_reply_by
+       WHERE a.client_id = ? AND a.reply_seen = 0 ORDER BY w.date DESC, w.id DESC`,
+      [req.user.id],
+    );
+    res.json({ replies: rows.map((row) => ({ id: row.id, date: row.date, title: row.title, reply: row.coach_reply, replyBy: row.reply_by_name })) });
+  });
+
+  api.put('/my/:id/reply-seen', only('client'), async (req, res) => {
+    await db.run('UPDATE assignments SET reply_seen = 1 WHERE id = ? AND client_id = ?', [req.params.id, req.user.id]);
+    res.json({ ok: true });
+  });
 
   api.get('/my', only('client'), async (req, res) => {
     const rows = await db.all(
-      `SELECT a.*, w.id AS w_id, w.trainer_id, w.date, w.title, w.notes, t.name AS trainer_name
+      `SELECT a.*, w.id AS w_id, w.trainer_id, w.date, w.title, w.notes, t.name AS trainer_name,
+         r.name AS reply_by_name, h.sleep, h.energy, h.soreness
        FROM assignments a JOIN workouts w ON w.id = a.workout_id JOIN users t ON t.id = w.trainer_id
+       LEFT JOIN users r ON r.id = a.coach_reply_by
+       LEFT JOIN checkins h ON h.client_id = a.client_id AND h.date = w.date
        WHERE a.client_id = ? AND w.date BETWEEN ? AND ? ORDER BY w.date, w.id`,
       [req.user.id, v.date(req.query.from), v.date(req.query.to)],
     );
-    res.json({ workouts: rows.map((row) => ({ ...publicWorkout({ ...row, id: row.w_id }), log: publicLog(row) })) });
+    res.json({ workouts: rows.map((row) => ({ ...publicWorkout({ ...row, id: row.w_id }), log: publicLog(row), checkin: publicCheckin(row) })) });
   });
 
   api.put('/my/:id', only('client'), async (req, res) => {

@@ -33,10 +33,12 @@ restore_nginx() {
 }
 # Igaz, ha a cím https-en tényleg az edzésnaplót adja
 serves_app() {
-  local _ page
+  local _ page title
+  title="$(grep -o '<title>.*</title>' "$BASE/app/dist/index.html" || true)"
+  [[ -n "$title" ]] || return 1
   for _ in $(seq 10); do
     page="$(curl -fsSk --noproxy '*' -m 5 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/" 2>/dev/null || true)"
-    if [[ "$page" == *"<title>Gorvin Train Diary</title>"* ]]; then return 0; fi
+    if [[ "$page" == *"$title"* ]]; then return 0; fi
     sleep 1
   done
   return 1

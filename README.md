@@ -3,8 +3,8 @@
 Edzésnapló edzőknek és klienseknek, a termi krétatábla helyett.
 
 - **Főadmin:** edzőket és klienseket hív meg, klienseket sorol edzőkhöz, letilt és visszaenged.
-- **Edző:** előre megírja a hét edzéseit, bejelöli, kié melyik, és látja, kinek hogy ment. A Tábla oldal a terem kijelzőjére való.
-- **Kliens:** látja a saját edzéseit, és a végén kommentet és pulzust ír hozzá, amit a többi kliens nem lát.
+- **Edző:** előre megírja a hét edzéseit, bejelöli, kié melyik (akár egy egész csoportnak), és látja, kinek hogy ment. Válaszolhat a kommentekre, és egy egész hetet át tud másolni. A Tábla oldal a terem kijelzőjére való.
+- **Kliens:** látja a saját edzéseit, és a végén kommentet és pulzust ír hozzá, amit a többi kliens nem lát. Kereshet a teljes naplójában, és követi a csúcsait, a sorozatait és a jelvényeit.
 
 Regisztrálni csak meghívóval lehet. Egy meghívó 14 napig él, és egyszer használható.
 
@@ -41,6 +41,7 @@ A telepítő saját Node.js-t, szolgáltatást és nginx beállítást hoz létr
 
 ## Felépítés
 
+- `brand.json`: az app neve; innen veszi a böngésző, a telefonos ikon felirata és a logó. Az ikonok a `public/` mappában vannak
 - `deploy/`: telepítő a saját szerverhez
 - `server/`: Express API és libSQL (SQLite) adatbázis
 - `src/`: React felület

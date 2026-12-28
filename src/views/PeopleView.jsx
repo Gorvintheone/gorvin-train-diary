@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { api } from '../lib/api'
 import { ConfirmButton, CopyButton, ErrorText, Field, useAction, useLoad } from '../ui'
+import Groups from './Groups'
 
 const inviteUrl = (code) => `${window.location.origin}/?meghivo=${code}`
 const expiry = new Intl.DateTimeFormat('hu-HU', { month: 'long', day: 'numeric' })
@@ -53,7 +54,9 @@ function Person({ person, admin, trainers, onChanged }) {
     <li className="border-b border-line py-3">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
         <div className="min-w-40 flex-1">
-          <p className={`text-lg font-bold ${person.active ? '' : 'text-dust line-through'}`}>{person.name}</p>
+          <p className={`text-lg font-bold ${person.active ? '' : 'text-dust line-through'}`}>
+            {person.role === 'client' ? <a className="underline decoration-line decoration-2 underline-offset-4 hover:decoration-violet" href={`#/kliens/${person.id}`}>{person.name}</a> : person.name}
+          </p>
           <p className="text-sm text-dust">{person.username}{!person.active && ', letiltva'}</p>
         </div>
         {admin && person.role === 'client' && (
@@ -99,6 +102,7 @@ export default function PeopleView({ user }) {
               <ul className="border-t border-line">{clients.map((p) => <Person key={p.id} person={p} admin={admin} trainers={trainers} onChanged={people.reload} />)}</ul>
             ) : <p className="text-dust">Még nincs kliens. Készíts egy meghívót, és küldd el neki.</p>}
           </section>
+          <Groups clients={clients} />
           {admin && (
             <section>
               <h2 className="mb-2 text-xl">Edzők <span className="figure text-lilac">{trainers.length}</span></h2>

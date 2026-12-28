@@ -1,11 +1,13 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { dayNumber, monthDay, today, weekday, weekdayShort, weekOf } from '../lib/dates'
 import { readTcx } from '../lib/tcx'
 import { ErrorText, Field, useAction, useLoad } from '../ui'
+import { CheckinForm } from './Checkin'
+import { ReplyText } from './Reply'
 import { WeekNav } from './WeekView'
 
-function WorkoutLog({ workout, onSaved }) {
+function WorkoutLog({ workout, onSaved, onReplySeen, unsaved }) {
   const { log } = workout
   const [form, setForm] = useState({
     clientNote: log.clientNote,
@@ -15,11 +17,17 @@ function WorkoutLog({ workout, onSaved }) {
   })
   const [message, setMessage] = useState('')
   const { busy, error, setError, run } = useAction()
+  const unseen = Boolean(log.reply) && !log.replySeen
+  useEffect(() => {
+    // Only a marker: if it fails, the reply is announced once more next time
+    if (unseen) api('PUT', `/my/${log.id}/reply-seen`).then(onReplySeen, () => {})
+  }, [unseen, log.id, onReplySeen])
   const done = log.status === 'done'
-  const patch = (change) => { setForm((old) => ({ ...old, ...change })); setMessage('') }
+  const patch = (change) => { setForm((old) => ({ ...old, ...change })); setMessage(''); unsaved.current = true }
 
   const save = (status) => run(async () => {
     await api('PUT', `/my/${log.id}`, { ...form, status })
+    unsaved.current = false
     setMessage(status === 'done' ? 'Elmentve, az edződ is látja.' : 'Elmentve, később folytathatod.')
     await onSaved()
   })
@@ -49,6 +57,7 @@ function WorkoutLog({ workout, onSaved }) {
 
       <form className="space-y-6 self-start rounded-md bg-panel p-5" onSubmit={(e) => { e.preventDefault(); save('done') }}>
         <h3 className="text-xl">Hogy ment?</h3>
+        <ReplyText entry={log} />
         <Field label="Komment" hint="Csak az edződ látja, a többiek nem."><textarea className="field" rows={6} maxLength={2000} placeholder="Milyen volt, mekkora súllyal ment, mi fájt" value={form.clientNote} onChange={(e) => patch({ clientNote: e.target.value })} /></Field>
         <div>
           <div className="grid grid-cols-3 gap-2">
@@ -86,13 +95,45 @@ export default function ClientView() {
   const [from, to] = [days[0], days[6]]
   const { data, error, reload } = useLoad(useCallback(() => api('GET', `/my?from=${from}&to=${to}`), [from, to]))
   const workouts = data?.workouts ?? []
+  // Left open overnight, it moves on to the new day, unless a comment is half written
+  const unsaved = useRef(false)
+  const lastSeen = useRef(day)
+  useEffect(() => {
+    const onReturn = () => {
+      if (document.hidden || lastSeen.current === today()) return
+      lastSeen.current = today()
+      if (!unsaved.current) setDay(today())
+    }
+    document.addEventListener('visibilitychange', onReturn)
+    return () => document.removeEventListener('visibilitychange', onReturn)
+  }, [])
   const list = workouts.filter((w) => w.date === day)
+  const replies = useLoad(useCallback(() => api('GET', '/my/replies'), []))
+  const progress = useLoad(useCallback(() => api('GET', `/my/progress?today=${today()}`), []))
+  const news = (replies.data?.replies ?? []).filter((reply) => reply.date !== day)
+  const pick = (date) => { unsaved.current = false; setDay(date) }
+  const { streak = 0 } = progress.data ?? {}
+  const asks = day === today() && list.some((w) => w.checkin || w.log.status !== 'done')
 
   return (
     <>
+      {news.length > 0 && (
+        <ul className="mb-8 space-y-2">
+          {news.map((reply) => (
+            <li key={reply.id} className="rounded-md bg-violet-deep p-4">
+              <p className="text-sm font-semibold text-lilac">Új válasz, {reply.replyBy ?? 'az edződ'}</p>
+              <p className="my-1 text-lg whitespace-pre-wrap [overflow-wrap:anywhere]">{reply.reply}</p>
+              <button className="link text-left" onClick={() => pick(reply.date)}>Megnézem: {reply.title}, {monthDay(reply.date)}</button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-xl">{day === today() ? 'Mai edzés' : `${monthDay(day)}, ${weekday(day)}`}</h1>
-        <WeekNav days={days} onMove={setDay} />
+        <div>
+          <h1 className="text-xl">{day === today() ? 'Mai edzés' : `${monthDay(day)}, ${weekday(day)}`}</h1>
+          {streak > 0 && <a href="#/fejlodes" className="mt-1 block text-sm font-semibold text-lilac hover:underline">{streak} hete minden edzés kész</a>}
+        </div>
+        <WeekNav days={days} onMove={pick} />
       </div>
       <div className="mb-10 grid grid-cols-7 border-y border-line">
         {days.map((d) => {
@@ -100,7 +141,7 @@ export default function ClientView() {
           const allDone = own.length > 0 && own.every((w) => w.log.status === 'done')
           const state = allDone ? 'kész' : own.length ? 'van edzés' : 'pihenőnap'
           return (
-            <button key={d} onClick={() => setDay(d)} aria-pressed={d === day} aria-label={`${weekday(d)}, ${monthDay(d)}, ${state}`}
+            <button key={d} onClick={() => pick(d)} aria-pressed={d === day} aria-label={`${weekday(d)}, ${monthDay(d)}, ${state}`}
               className={`flex flex-col items-center gap-1 py-3 transition-colors ${d === day ? 'bg-violet text-white' : own.length ? 'hover:bg-raised' : 'text-dust hover:bg-raised'}`}>
               <span className="text-sm font-semibold">{d === today() ? 'ma' : weekdayShort(d)}</span>
               <span className="figure text-3xl leading-none">{dayNumber(d)}</span>
@@ -116,7 +157,8 @@ export default function ClientView() {
           <p className="mt-3 text-dust">Erre a napra nem írt ki edzést az edződ.</p>
         </div>
       )}
-      <div className="space-y-20">{list.map((workout) => <WorkoutLog key={workout.log.id} workout={workout} onSaved={reload} />)}</div>
+      {asks && <CheckinForm checkin={list[0].checkin} date={day} onSaved={reload} />}
+      <div className="space-y-20">{list.map((workout) => <WorkoutLog key={workout.log.id} workout={workout} onSaved={() => Promise.all([reload(), progress.reload()])} onReplySeen={replies.reload} unsaved={unsaved} />)}</div>
     </>
   )
 }

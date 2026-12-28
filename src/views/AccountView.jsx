@@ -4,6 +4,9 @@ import { ErrorText, Field, useAction } from '../ui'
 
 const roles = { admin: 'Főadmin', trainer: 'Edző', client: 'Kliens' }
 
+// Safari has its own flag, the other browsers answer the media query
+const installed = window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches
+
 export default function AccountView({ user, onSignedOut }) {
   const [form, setForm] = useState({ current: '', next: '' })
   const [saved, setSaved] = useState(false)
@@ -29,6 +32,16 @@ export default function AccountView({ user, onSignedOut }) {
           {user.trainerName && <>. Edződ: {user.trainerName}</>}
         </p>
       </div>
+      {!installed && (
+        <section className="rounded-md bg-panel p-5 md:hidden">
+          <h2 className="text-xl">Tedd ki a telefonodra</h2>
+          <p className="mt-2 text-dust">Ikonként a kezdőképernyőre kerül, és úgy nyílik, mint egy app. Az első megnyitáskor még egyszer be kell lépned.</p>
+          <h3 className="mt-4 text-base">iPhone, Safari</h3>
+          <p className="mt-1">Koppints a cím melletti három pontra, majd a Megosztásra. Görgess lejjebb, válaszd a „Hozzáadás a Főképernyőhöz” sort, és hagyd bekapcsolva a „Megnyitás webappként” kapcsolót.</p>
+          <h3 className="mt-4 text-base">Android, Chrome</h3>
+          <p className="mt-1">Koppints a három pontra, majd a „Hozzáadás a kezdőképernyőhöz” sorra, és válaszd a telepítést.</p>
+        </section>
+      )}
       <form onSubmit={submit} className="space-y-4">
         <h2 className="text-xl">Jelszó cseréje</h2>
         <input type="text" hidden readOnly autoComplete="username" value={user.username} />

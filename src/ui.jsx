@@ -30,7 +30,10 @@ export function useLoad(load) {
   }, [load])
   useEffect(() => {
     reload()
-    return () => { latest.current++ }
+    // On a phone the app stays open for days, so coming back to it has to refresh
+    const onReturn = () => { if (!document.hidden) reload() }
+    document.addEventListener('visibilitychange', onReturn)
+    return () => { latest.current++; document.removeEventListener('visibilitychange', onReturn) }
   }, [reload])
   return { ...state, reload }
 }

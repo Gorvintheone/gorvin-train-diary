@@ -50,6 +50,16 @@ export function optionalInt(value, label, min, max) {
   return number;
 }
 
+export function scale(value, label) {
+  return optionalInt(value, label, 1, 5) ?? fail(400, `${label}: válassz egyet 1 és 5 között.`);
+}
+
+export function amount(value) {
+  const number = Number(String(value ?? '').trim().replace(',', '.'));
+  if (!Number.isFinite(number) || number <= 0 || number > 100_000) fail(400, 'Az eredmény pozitív szám legyen.');
+  return Math.round(number * 100) / 100;
+}
+
 export function ids(value) {
   if (!Array.isArray(value) || value.length > 500 || !value.every(Number.isInteger)) {
     fail(400, 'Érvénytelen kliens lista.');

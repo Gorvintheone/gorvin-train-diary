@@ -27,4 +27,5 @@ const format = (options) => {
 export const weekday = format({ weekday: 'long' })
 export const weekdayShort = format({ weekday: 'short' })
 export const monthDay = format({ month: 'long', day: 'numeric' })
+export const fullDate = format({ year: 'numeric', month: 'long', day: 'numeric' })
 export const dayNumber = (iso) => String(fromIso(iso).getDate())

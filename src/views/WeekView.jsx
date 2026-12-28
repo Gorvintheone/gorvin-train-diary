@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { api } from '../lib/api'
 import { addDays, dayNumber, monthDay, today, weekday, weekOf } from '../lib/dates'
 import { ErrorText, useLoad } from '../ui'
+import WeekCopy from './WeekCopy'
 import WorkoutEditor from './WorkoutEditor'
 import WorkoutDetail from './WorkoutDetail'
 
@@ -18,23 +19,26 @@ export function WeekNav({ days, onMove }) {
 
 export default function WeekView({ user }) {
   const [anchor, setAnchor] = useState(today)
-  const [open, setOpen] = useState(null) // { edit: draft } or { show: id }
+  const [open, setOpen] = useState(null) // { edit: draft } { show: id } or { copy: true }
   const days = weekOf(anchor)
   const [from, to] = [days[0], days[6]]
   const week = useLoad(useCallback(() => api('GET', `/workouts?from=${from}&to=${to}`), [from, to]))
   const people = useLoad(useCallback(() => api('GET', '/people'), []))
+  const groups = useLoad(useCallback(() => api('GET', '/groups'), []))
+  const [notice, setNotice] = useState('')
   const workouts = week.data?.workouts ?? []
 
   const close = () => { setOpen(null); window.scrollTo(0, 0) }
+  const move = (date) => { setAnchor(date); setOpen(null); setNotice('') }
   const saved = (date) => { setAnchor(date); close(); week.reload() }
 
   if (open?.edit) {
-    return <WorkoutEditor draft={open.edit} clients={people.data?.clients ?? []} trainers={people.data?.trainers ?? []} user={user} onSaved={saved} onCancel={close} />
+    return <WorkoutEditor draft={open.edit} clients={people.data?.clients ?? []} groups={groups.data?.groups ?? []} trainers={people.data?.trainers ?? []} user={user} onSaved={saved} onCancel={close} />
   }
   const shown = open?.show && workouts.find((w) => w.id === open.show)
   if (shown) {
     return (
-      <WorkoutDetail workout={shown} user={user} onBack={close}
+      <WorkoutDetail workout={shown} user={user} clients={people.data?.clients ?? []} onChanged={week.reload} onBack={close}
         onEdit={() => setOpen({ edit: shown })}
         onCopy={() => setOpen({ edit: { ...shown, id: null, date: addDays(shown.date, 7) } })}
         onDeleted={() => { close(); week.reload() }} />
@@ -45,9 +49,20 @@ export default function WeekView({ user }) {
     <>
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-4xl md:text-5xl">{monthDay(from)} – {monthDay(to)}</h1>
-        <WeekNav days={days} onMove={setAnchor} />
+        <div className="flex flex-wrap gap-2">
+          {!open?.copy && <button className="btn-quiet" onClick={() => { setOpen({ copy: true }); setNotice('') }}>Hét másolása</button>}
+          <WeekNav days={days} onMove={move} />
+        </div>
       </div>
-      <ErrorText>{week.error || people.error}</ErrorText>
+      {open?.copy && (
+        <WeekCopy key={from} from={from} count={workouts.filter((w) => w.trainerId === user.id).length} onCancel={() => setOpen(null)}
+          onCopied={(monday, { copied, skipped }) => {
+            move(monday)
+            setNotice(`${copied} edzés átmásolva.${skipped ? ` ${skipped} már itt volt, azokat nem másoltam még egyszer.` : ''}`)
+          }} />
+      )}
+      <p role="status" className="mb-4 font-semibold text-lilac empty:hidden">{notice}</p>
+      <ErrorText>{week.error || people.error || groups.error}</ErrorText>
       <div className="grid lg:grid-cols-7 lg:border-l lg:border-line">
         {days.map((day) => {
           const isToday = day === today()

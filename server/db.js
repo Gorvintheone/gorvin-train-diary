@@ -49,12 +49,61 @@ const SCHEMA = [
     UNIQUE (workout_id, client_id)
   )`,
   `CREATE INDEX IF NOT EXISTS assignments_by_client ON assignments(client_id)`,
+  `CREATE TABLE IF NOT EXISTS groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL REFERENCES users(id),
+    name TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS group_members (
+    group_id INTEGER NOT NULL REFERENCES groups(id),
+    client_id INTEGER NOT NULL REFERENCES users(id),
+    PRIMARY KEY (group_id, client_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS checkins (
+    client_id INTEGER NOT NULL REFERENCES users(id),
+    date TEXT NOT NULL,
+    sleep INTEGER NOT NULL,
+    energy INTEGER NOT NULL,
+    soreness INTEGER NOT NULL,
+    PRIMARY KEY (client_id, date)
+  )`,
+  `CREATE TABLE IF NOT EXISTS records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id INTEGER NOT NULL REFERENCES users(id),
+    name TEXT NOT NULL,
+    value REAL NOT NULL,
+    unit TEXT NOT NULL,
+    lower_better INTEGER NOT NULL DEFAULT 0,
+    date TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS records_by_client ON records(client_id)`,
 ];
+
+// Columns that came after the first release. Only ever add here: live databases
+// are upgraded in place, and the previous version must still run on the result.
+const ADDED_COLUMNS = {
+  assignments: {
+    coach_reply: `TEXT NOT NULL DEFAULT ''`,
+    coach_reply_by: 'INTEGER REFERENCES users(id)',
+    reply_seen: 'INTEGER NOT NULL DEFAULT 1',
+  },
+};
+
+async function addColumns(client) {
+  for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
+    const { rows } = await client.execute(`PRAGMA table_info(${table})`);
+    const present = new Set(rows.map((row) => row.name));
+    for (const [name, type] of Object.entries(columns)) {
+      if (!present.has(name)) await client.execute(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    }
+  }
+}
 
 /** `file:...` runs on a local SQLite file, `libsql://...` on a hosted Turso database. */
 export async function openDb({ url, authToken }) {
   const client = createClient({ url, authToken });
   await client.batch(SCHEMA, 'write');
+  await addColumns(client);
   return {
     client,
     all: async (sql, args = []) => (await client.execute({ sql, args })).rows,

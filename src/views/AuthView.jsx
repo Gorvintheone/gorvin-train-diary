@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import brand from '../../brand.json'
 import { api } from '../lib/api'
 import { ErrorText, Field, useAction } from '../ui'
 
@@ -37,7 +38,7 @@ export default function AuthView({ onSignedIn }) {
       <div className="flex flex-col justify-between gap-10 overflow-hidden bg-violet p-6 text-ink md:p-10">
         <p className="max-w-[26ch] text-lg leading-snug font-semibold lg:text-2xl">Kréta helyett: az edzésed ott van a telefonodon.</p>
         <p aria-hidden="true" className="wordmark -ml-[0.05em] text-[clamp(4rem,19vw,8rem)] lg:text-[13.2vw]">
-          GOR<br />VIN
+          {brand.wordmark.map((line) => <span key={line} className="block">{line}</span>)}
         </p>
       </div>
       <div className="flex items-center p-6 md:p-10">
