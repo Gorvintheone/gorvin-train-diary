@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# Az edzésnapló telepítése és frissítése egy nginxes szerveren, a többi oldal mellé.
+#
+#   bash telepites.sh edzes.gorvinws.com
+#
+# Csak a saját fájljait hozza létre, a meglévő oldalakhoz és a szerver saját
+# Node-jához nem nyúl. Újra futtatva a legfrissebb változatra frissít.
+set -euo pipefail
+
+DOMAIN="${1:-}"
+BRANCH="${BRANCH:-web-app}"
+PORT="${PORT:-3917}"
+REPO="https://github.com/Gorvintheone/gorvin-train-diary.git"
+NAME="gorvin-train-diary"
+BASE="/opt/$NAME"
+DATA="/var/lib/$NAME"
+ENV_FILE="/etc/$NAME.env"
+UNIT="/etc/systemd/system/$NAME.service"
+
+say() { printf '\n\033[1;35m%s\033[0m\n' "$*"; }
+stop() { printf '\n\033[1;31mMegálltam: %s\033[0m\n' "$*" >&2; exit 1; }
+
+# ---------- 1. Ellenőrzés, még semmit sem változtat ----------
+say "1/6 Ellenőrzöm a szervert"
+[[ "$DOMAIN" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || stop "add meg a címet, például: bash telepites.sh edzes.gorvinws.com"
+[[ $EUID -eq 0 ]] || stop "root felhasználóként kell futtatni."
+for tool in git curl tar xz systemctl nginx; do
+  command -v "$tool" >/dev/null || stop "hiányzik ez a program: $tool"
+done
+systemctl is-active --quiet nginx || stop "az nginx nem fut ezen a szerveren."
+nginx -t 2>/dev/null || stop "az nginx jelenlegi beállítása már most hibás (nginx -t), azt kell előbb rendbe tenni."
+
+NGINX_ALL="$(nginx -T 2>/dev/null)"
+if grep -qE 'include[[:space:]]+[^;]*sites-enabled/' <<<"$NGINX_ALL"; then
+  SITE="/etc/nginx/sites-available/$NAME"; LINK="/etc/nginx/sites-enabled/$NAME"
+else
+  SITE="/etc/nginx/conf.d/$NAME.conf"; LINK=""
+fi
+if [[ -e "$SITE" ]]; then
+  grep -qwF "server_name $DOMAIN;" "$SITE" || stop "az app már egy másik címen fut, lásd: $SITE"
+elif sed 's/#.*//' <<<"$NGINX_ALL" | tr '\n' ' ' | grep -oE 'server_name[[:space:]][^;]*' | tr -s '[:space:]' '\n' | grep -qxF "$DOMAIN"; then
+  stop "a $DOMAIN címet már használja egy másik oldal."
+fi
+if [[ ! -e "$UNIT" ]] && (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
+  stop "a $PORT port foglalt. Futtasd így: PORT=3918 bash telepites.sh $DOMAIN"
+fi
+if [[ -e "$UNIT" ]]; then
+  PORT="$(sed -n 's/^PORT=//p' "$ENV_FILE")"
+fi
+case "$(uname -m)" in
+  x86_64) ARCH=x64 ;;
+  aarch64) ARCH=arm64 ;;
+  *) stop "ismeretlen processzor: $(uname -m)" ;;
+esac
+
+# ---------- 2. Saját Node, a rendszerétől külön ----------
+say "2/6 Node.js, csak ennek az appnak"
+mkdir -p "$BASE"
+if [[ ! -x "$BASE/node/bin/node" ]]; then
+  TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+  DIST="https://nodejs.org/dist/latest-v22.x"
+  curl -fsSL "$DIST/SHASUMS256.txt" -o "$TMP/sums"
+  FILE="$(awk '{print $2}' "$TMP/sums" | grep -E "^node-v[0-9.]+-linux-$ARCH\.tar\.xz$")"
+  curl -fsSL "$DIST/$FILE" -o "$TMP/$FILE"
+  (cd "$TMP" && grep " $FILE\$" sums | sha256sum -c - >/dev/null) || stop "a letöltött Node.js sérült."
+  mkdir "$TMP/node"
+  tar -xJf "$TMP/$FILE" -C "$TMP/node" --strip-components=1
+  "$TMP/node/bin/node" -v >/dev/null || stop "a Node.js 22 nem fut ezen a rendszeren, túl régi lehet."
+  mv "$TMP/node" "$BASE/node"
+fi
+export PATH="$BASE/node/bin:$PATH"
+node -v
+
+# ---------- 3. Az app letöltése és összeállítása egy új mappába ----------
+say "3/6 Az app letöltése és összeállítása"
+NEW="$BASE/app-$(date +%Y%m%d-%H%M%S)"
+git clone -q --depth 1 --branch "$BRANCH" "$REPO" "$NEW"
+(cd "$NEW" && npm ci --include=dev --no-fund --no-audit && npm run build && npm prune --omit=dev --no-fund --no-audit)
+
+# ---------- 4. Beállítások és szolgáltatás ----------
+say "4/6 Beállítások"
+id "$NAME" >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin "$NAME"
+install -d -o "$NAME" -g "$NAME" -m 700 "$DATA"
+
+if [[ ! -e "$ENV_FILE" ]]; then
+  read -rp "Főadmin felhasználónév: " ADMIN_USER </dev/tty
+  while :; do
+    read -rsp "Főadmin jelszó (nem látszik, ahogy írod): " ADMIN_PASS </dev/tty; echo
+    read -rsp "Még egyszer: " AGAIN </dev/tty; echo
+    if [[ ${#ADMIN_PASS} -lt 8 ]]; then echo "Legalább 8 karakter kell."
+    elif [[ "$ADMIN_PASS" != "$AGAIN" ]]; then echo "Nem egyezik, próbáld újra."
+    else break; fi
+  done
+  quote() { local v="${1//\\/\\\\}"; printf '"%s"' "${v//\"/\\\"}"; }
+  (umask 077; cat >"$ENV_FILE" <<ENV
+NODE_ENV=production
+HOST=127.0.0.1
+PORT=$PORT
+DATABASE_URL=file:$DATA/gorvin.db
+ADMIN_USERNAME=$(quote "$ADMIN_USER")
+ADMIN_PASSWORD=$(quote "$ADMIN_PASS")
+ENV
+  )
+fi
+
+cat >"$UNIT" <<UNITFILE
+[Unit]
+Description=Gorvin Train Diary
+After=network.target
+
+[Service]
+User=$NAME
+WorkingDirectory=$BASE/app
+EnvironmentFile=$ENV_FILE
+ExecStart=$BASE/node/bin/node server/index.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=$DATA
+
+[Install]
+WantedBy=multi-user.target
+UNITFILE
+
+# ---------- 5. Átállás az új változatra ----------
+say "5/6 Indítás"
+OLD="$(readlink "$BASE/app" 2>/dev/null || true)"
+systemctl daemon-reload
+systemctl stop "$NAME" 2>/dev/null || true
+if [[ -e "$DATA/gorvin.db" ]]; then
+  install -d -m 700 "$DATA/mentesek"
+  for file in "$DATA"/gorvin.db*; do cp -p "$file" "$DATA/mentesek/$(date +%Y%m%d-%H%M%S)-${file##*/}"; done
+fi
+ln -sfn "$NEW" "$BASE/app"
+systemctl enable -q "$NAME"
+systemctl start "$NAME" || true
+
+UP=""
+for _ in $(seq 20); do
+  if curl -fsS --noproxy '*' -o /dev/null "http://127.0.0.1:$PORT/" 2>/dev/null; then UP=1; break; fi
+  sleep 1
+done
+if [[ -z "$UP" ]]; then
+  if [[ -n "$OLD" ]]; then ln -sfn "$OLD" "$BASE/app"; systemctl restart "$NAME" || true; fi
+  stop "az új változat nem indult el${OLD:+, visszatettem az előzőt}. A hiba itt látszik: journalctl -u $NAME -n 30"
+fi
+# A főadmin már az adatbázisban van, a jelszó ne maradjon fájlban
+sed -i '/^ADMIN_PASSWORD=/d' "$ENV_FILE"
+# Az aktuális és az előző változat marad meg
+for dir in "$BASE"/app-*; do
+  [[ "$dir" == "$NEW" || "$dir" == "$OLD" ]] || rm -rf -- "$dir"
+done
+
+# ---------- 6. nginx és HTTPS ----------
+say "6/6 Webcím"
+if [[ ! -e "$SITE" ]]; then
+  V6=""; [[ -e /proc/net/if_inet6 ]] && V6="listen [::]:80;"
+  cat >"$SITE" <<NGINX
+server {
+    listen 80;
+    $V6
+    server_name $DOMAIN;
+
+    location / {
+        proxy_pass http://127.0.0.1:$PORT;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+}
+NGINX
+  [[ -z "$LINK" ]] || ln -s "$SITE" "$LINK"
+  if ! nginx -t 2>/tmp/$NAME-nginx.log; then
+    rm -f "$SITE" ${LINK:+"$LINK"}
+    cat /tmp/$NAME-nginx.log
+    stop "az nginx nem fogadta el az új beállítást, ezért visszavontam. A többi oldalad változatlan."
+  fi
+  systemctl reload nginx
+fi
+
+if grep -q 'ssl_certificate' "$SITE"; then
+  say "Kész: https://$DOMAIN"
+elif ! getent hosts "$DOMAIN" >/dev/null; then
+  say "Az app fut, de a $DOMAIN cím még nem mutat erre a szerverre."
+  echo "Vedd fel a DNS-ben, várj pár percet, majd futtasd újra ezt a parancsot."
+elif ! command -v certbot >/dev/null; then
+  say "Az app fut, de a biztonságos kapcsolathoz (HTTPS) hiányzik a certbot."
+  echo "HTTPS nélkül a belépés nem működik. Küldd el ezt az üzenetet, és megnézzük, hogyan kap a többi oldalad tanúsítványt."
+else
+  certbot --nginx -d "$DOMAIN" --redirect || stop "a tanúsítvány nem jött létre. A többi oldalad változatlan, az app fut, de HTTPS nélkül nem lehet belépni."
+  say "Kész: https://$DOMAIN"
+fi

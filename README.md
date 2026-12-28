@@ -22,14 +22,23 @@ Az app a http://localhost:5173 címen nyílik meg. Az adatok a `data/gorvin.db` 
 
 Tesztek: `npm test`
 
-## Élesítés
+## Élesítés saját szerverre
 
-A `render.yaml` a Render ingyenes csomagjához készült. Annak nincs tartós lemeze, ezért az adatbázis egy külön [Turso](https://turso.tech) adatbázisban legyen: ennek a címe a `DATABASE_URL` (`libsql://...`), a kulcsa a `DATABASE_AUTH_TOKEN`. A főadmin adatait és ezeket a Render felületén kell megadni, a kódba ne kerüljenek.
+Nginxes szerverre, a meglévő oldalak mellé, root felhasználóként:
 
-Más szerveren: `npm ci --include=dev && npm run build`, majd `NODE_ENV=production npm start` egy HTTPS-t adó proxy mögött.
+```bash
+curl -fsSL https://raw.githubusercontent.com/Gorvintheone/gorvin-train-diary/web-app/deploy/telepites.sh -o telepites.sh
+bash telepites.sh edzes.gorvinws.com
+```
+
+A telepítő saját Node.js-t, szolgáltatást és nginx beállítást hoz létre, a többi oldalhoz nem nyúl. Újra futtatva frissít, előtte menti az adatbázist, és ha az új változat nem indul el, visszateszi az előzőt.
+
+- Adatok: `/var/lib/gorvin-train-diary` (a `mentesek` mappában a frissítések előtti mentések)
+- Napló: `journalctl -u gorvin-train-diary -n 50`
 
 ## Felépítés
 
+- `deploy/`: telepítő a saját szerverhez
 - `server/`: Express API és libSQL (SQLite) adatbázis
 - `src/`: React felület
 - `gorvin_backend/`: korábbi Elixir kísérlet, az app nem használja

@@ -20,7 +20,7 @@ try {
     password: process.env.ADMIN_PASSWORD,
     name: process.env.ADMIN_NAME || undefined,
   });
-  createApp(db, { production, distDir: path.join(root, 'dist') }).listen(port, () => {
+  createApp(db, { production, distDir: path.join(root, 'dist') }).listen(port, process.env.HOST || undefined, () => {
     console.log(`Gorvin Train Diary: http://localhost:${port}`);
   });
 } catch (error) {
