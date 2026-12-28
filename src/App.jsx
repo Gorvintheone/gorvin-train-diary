@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import brand from '../brand.json'
 import { api } from './lib/api'
+import { Copyright } from './ui'
 import AuthView from './views/AuthView'
 import AccountView from './views/AccountView'
 import BoardView from './views/BoardView'
@@ -84,6 +85,7 @@ export default function App() {
           : current === 'emberek' ? <PeopleView user={user} />
           : <WeekView user={user} />}
       </main>
+      <footer className="mx-auto max-w-[1500px] px-4 pt-6 pb-8 md:px-8"><Copyright /></footer>
     </>
   )
 }

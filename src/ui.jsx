@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import brand from '../brand.json'
+
+export const Copyright = () => <p className="text-sm text-dust">© {new Date().getFullYear()} {brand.studio}</p>
 
 export function Field({ label, hint, children }) {
   return (

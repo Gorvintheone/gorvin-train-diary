@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import brand from '../../brand.json'
 import { api } from '../lib/api'
-import { ErrorText, Field, useAction } from '../ui'
+import { Copyright, ErrorText, Field, useAction } from '../ui'
 import { NO_TERMS, PrivacyLink, TermsFields } from './Terms'
 
 export default function AuthView({ onSignedIn }) {
@@ -37,13 +37,14 @@ export default function AuthView({ onSignedIn }) {
 
   return (
     <div className="grid min-h-svh lg:grid-cols-[1.35fr_1fr]">
-      <div className="flex flex-col justify-end overflow-hidden bg-violet p-6 text-ink md:p-10">
+      <div className="flex flex-col justify-between gap-10 overflow-hidden bg-violet p-6 text-ink md:p-10">
+        <p lang="en" className="max-w-[16ch] text-2xl leading-tight font-bold lg:text-4xl">{brand.motto}</p>
         <p aria-hidden="true" className="wordmark -ml-[0.05em] text-[clamp(4rem,19vw,8rem)] lg:text-[13.2vw]">
           {brand.wordmark.map((line) => <span key={line} className="block">{line}</span>)}
         </p>
       </div>
-      <div className="flex items-center p-6 md:p-10">
-        <form onSubmit={submit} className="mx-auto w-full max-w-sm space-y-5">
+      <div className="flex flex-col gap-10 p-6 md:p-10">
+        <form onSubmit={submit} className="m-auto w-full max-w-sm space-y-5">
           {mode === 'login' && (
             <>
               <h1 className="text-3xl">Belépés</h1>
@@ -77,6 +78,7 @@ export default function AuthView({ onSignedIn }) {
           {mode === 'login' && <p className="text-sm text-dust">Elfelejtetted a jelszavad? Az edződ tud újat adni.</p>}
           {mode !== 'register' && <p className="text-sm"><PrivacyLink /></p>}
         </form>
+        <footer className="mx-auto w-full max-w-sm"><Copyright /></footer>
       </div>
     </div>
   )

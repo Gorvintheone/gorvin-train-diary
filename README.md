@@ -45,7 +45,7 @@ A `server/legal.json` tartalmazza az üzemeltető adatait és a tájékoztató v
 
 ## Felépítés
 
-- `brand.json`: az app neve; innen veszi a böngésző, a telefonos ikon felirata és a logó. Az ikonok a `public/` mappában vannak
+- `brand.json`: az app neve, a belépőoldal mottója és a lábléc; innen veszi a böngésző, a telefonos ikon felirata és a logó. Az ikonok a `public/` mappában vannak
 - `deploy/`: telepítő a saját szerverhez
 - `server/`: Express API és libSQL (SQLite) adatbázis
 - `src/`: React felület
