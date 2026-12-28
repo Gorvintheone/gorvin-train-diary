@@ -1,16 +1,35 @@
-# React + Vite
+# Gorvin Train Diary
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Edzésnapló edzőknek és klienseknek, a termi krétatábla helyett.
 
-Currently, two official plugins are available:
+- **Főadmin:** edzőket és klienseket hív meg, klienseket sorol edzőkhöz, letilt és visszaenged.
+- **Edző:** előre megírja a hét edzéseit, bejelöli, kié melyik, és látja az eredményeket. A Tábla oldal a terem kijelzőjére való.
+- **Kliens:** látja a saját edzéseit, kipipálja a gyakorlatokat, beírja a súlyt, a pulzust és az üzenetét.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Regisztrálni csak meghívóval lehet. Egy meghívó 14 napig él, és egyszer használható.
 
-## React Compiler
+## Indítás a saját gépen
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Node.js 22.9 vagy újabb kell hozzá.
 
-## Expanding the Oxlint configuration
+```bash
+npm install
+cp .env.example .env    # majd írd be a .env fájlba a főadmin nevét és jelszavát
+npm run dev
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Az app a http://localhost:5173 címen nyílik meg. Az adatok a `data/gorvin.db` fájlban vannak, erről érdemes mentést készíteni.
+
+Tesztek: `npm test`
+
+## Élesítés
+
+A `render.yaml` a Render ingyenes csomagjához készült. Annak nincs tartós lemeze, ezért az adatbázis egy külön [Turso](https://turso.tech) adatbázisban legyen: ennek a címe a `DATABASE_URL` (`libsql://...`), a kulcsa a `DATABASE_AUTH_TOKEN`. A főadmin adatait és ezeket a Render felületén kell megadni, a kódba ne kerüljenek.
+
+Más szerveren: `npm ci --include=dev && npm run build`, majd `NODE_ENV=production npm start` egy HTTPS-t adó proxy mögött.
+
+## Felépítés
+
+- `server/`: Express API és libSQL (SQLite) adatbázis
+- `src/`: React felület
+- `gorvin_backend/`: korábbi Elixir kísérlet, az app nem használja

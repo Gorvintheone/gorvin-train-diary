@@ -8,3 +8,8 @@ deps/
 priv/repo/*.db
 priv/static/
 .elixir_ls/
+
+# Helyi adatbázis és Mac fájlok
+data/
+*.db
+.DS_Store
