@@ -34,7 +34,7 @@ bash telepites.sh gorvinws.com --vissza     # a régi oldal visszaállítása
 
 A telepítő saját Node.js-t, szolgáltatást és nginx beállítást hoz létre, a többi oldalhoz nem nyúl. A kész csomagot a `kiadas` ágról tölti le, így kevés memóriával is elfut. Újra futtatva frissít, előtte menti az adatbázist, és ha az új változat nem indul el, visszateszi az előzőt.
 
-Új változat kiadása a szerver számára, commit után: `bash deploy/kiadas.sh`
+Új változat feltétele a saját gépről, commit után: `npm run deploy`. Helyben építi össze az appot, feltölti a `kiadas` ágra, majd elindítja a szerveren a frissítést.
 
 - Adatok: `/var/lib/gorvin-train-diary` (a `mentesek` mappában a frissítések előtti mentések)
 - Napló: `journalctl -u gorvin-train-diary -n 50`

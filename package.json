@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "concurrently \"node --watch --env-file-if-exists=.env server/index.js\" \"vite --host\"",
     "build": "vite build",
+    "deploy": "bash deploy/feltoltes.sh",
     "start": "node --env-file-if-exists=.env server/index.js",
     "test": "node --test \"{server,deploy}/*.test.js\""
   },

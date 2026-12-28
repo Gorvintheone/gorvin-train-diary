@@ -99,6 +99,7 @@ function cutRange(source, { start, end }) {
 export function rewrite(source, domain, port) {
   const edits = [];
   let tls = false;
+  const roots = [];
   for (const block of servers(parse(source))) {
     const names = named(block, 'server_name').flatMap((item) => item.words.slice(1));
     if (!names.includes(domain)) continue;
@@ -115,6 +116,7 @@ export function rewrite(source, domain, port) {
 
     const isChallenge = (item) => item.words[0] === 'location' && item.words.some((word) => word.includes('.well-known'));
     const root = named(block, 'root')[0]?.words[1];
+    if (root) roots.push(root);
     const dropped = block.children.filter(
       (item) => ['index', 'try_files', 'error_page', 'location'].includes(item.words[0]) && !isChallenge(item),
     );
@@ -141,7 +143,7 @@ export function rewrite(source, domain, port) {
   if (!edits.length) return null;
   let result = source;
   for (const [start, end, text] of edits.sort((a, b) => b[0] - a[0])) result = result.slice(0, start) + text + result.slice(end);
-  return { result, tls };
+  return { result, tls, roots };
 }
 
 function plan(domain, port) {
@@ -169,6 +171,13 @@ function apply(changes) {
   const manifest = changes.map(({ file }, index) => ({ file, copy: `${index}-${path.basename(file)}` }));
   for (const { file, copy } of manifest) fs.copyFileSync(file, path.join(BACKUP, copy));
   fs.writeFileSync(path.join(BACKUP, 'lista.json'), JSON.stringify(manifest, null, 2));
+  // A régi oldal fájljai a helyükön maradnak, de másolat is készül róluk
+  const [root] = changes.flatMap((change) => change.roots);
+  const copyOfSite = path.join(BACKUP, '..', 'regi-oldal');
+  if (root && fs.existsSync(root) && !fs.existsSync(copyOfSite)) {
+    fs.cpSync(root, copyOfSite, { recursive: true, filter: (source) => !source.endsWith('/node_modules') });
+    console.log(`Másolat a régi oldalról: ${path.resolve(copyOfSite)}`);
+  }
   for (const { file, result } of changes) {
     fs.writeFileSync(file, result);
     console.log(`Átírva: ${file}`);
