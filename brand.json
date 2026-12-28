@@ -1,7 +1,8 @@
 {
-  "name": "Gorvin Train Diary",
-  "shortName": "Gorvin",
-  "wordmark": ["GOR", "VIN"],
+  "name": "GorvinWs",
+  "shortName": "GorvinWs",
+  "wordmark": ["GOR", "VIN", "WS"],
   "studio": "GorvinWs",
-  "motto": "Your workout won’t do itself."
+  "motto": ["We train as one.", "We only race ourselves."],
+  "submotto": "Your workout won’t do itself."
 }

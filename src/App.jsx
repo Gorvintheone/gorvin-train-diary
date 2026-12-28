@@ -64,7 +64,7 @@ export default function App() {
     <>
       <header className="border-b border-line">
         <div className="mx-auto flex max-w-[1500px] flex-wrap items-center gap-x-8 px-4 md:px-8">
-          <a href="#/" className="wordmark py-5 text-2xl text-violet">{brand.wordmark}</a>
+          <a href="#/" className="wordmark py-5 text-2xl text-violet">{brand.shortName}</a>
           <nav aria-label="Fő menü" className="order-3 -mx-4 flex w-[calc(100%+2rem)] gap-6 overflow-x-auto px-4 md:order-none md:mx-0 md:w-auto md:px-0">
             {links.map(([key, label]) => (
               <a key={key} href={`#/${key}`} aria-current={current === key ? 'page' : undefined}

@@ -38,7 +38,10 @@ export default function AuthView({ onSignedIn }) {
   return (
     <div className="grid min-h-svh lg:grid-cols-[1.35fr_1fr]">
       <div className="flex flex-col justify-between gap-10 overflow-hidden bg-violet p-6 text-ink md:p-10">
-        <p lang="en" className="max-w-[16ch] text-2xl leading-tight font-bold lg:text-4xl">{brand.motto}</p>
+        <div lang="en">
+          <p className="text-2xl leading-tight font-extrabold tracking-tight lg:text-[3.1vw]">{brand.motto.map((line) => <span key={line} className="block">{line}</span>)}</p>
+          <p className="mt-3 font-semibold lg:mt-5 lg:text-xl">{brand.submotto}</p>
+        </div>
         <p aria-hidden="true" className="wordmark -ml-[0.05em] text-[clamp(4rem,19vw,8rem)] lg:text-[13.2vw]">
           {brand.wordmark.map((line) => <span key={line} className="block">{line}</span>)}
         </p>
