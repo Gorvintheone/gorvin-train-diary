@@ -13,7 +13,7 @@ export default function WorkoutEditor({ draft, clients, trainers, user, onSaved,
   const patch = (change) => setForm((old) => ({ ...old, ...change }))
 
   // Someone already on this workout stays listed even if they moved or were locked out since
-  const locked = new Set(draft.id ? draft.assignments.filter((a) => a.status === 'done').map((a) => a.clientId) : [])
+  const locked = new Set(draft.id ? draft.assignments.filter((a) => a.logged).map((a) => a.clientId) : [])
   const listed = clients.filter((c) => c.active)
   if (draft.id) {
     for (const a of draft.assignments) if (!listed.some((c) => c.id === a.clientId)) listed.push({ id: a.clientId, name: a.clientName, trainerId: null })
@@ -72,7 +72,7 @@ export default function WorkoutEditor({ draft, clients, trainers, user, onSaved,
                         <label className="flex min-h-11 items-center gap-3">
                           <input type="checkbox" className="size-5 shrink-0" checked={chosen.includes(client.id)} disabled={locked.has(client.id)} onChange={() => toggle(client.id)} />
                           <span className="min-w-0 truncate">{client.name}</span>
-                          <span className="ml-auto shrink-0 text-sm text-dust">{locked.has(client.id) ? 'már kész' : trainer ? trainer.name : ''}</span>
+                          <span className="ml-auto shrink-0 text-sm text-dust">{locked.has(client.id) ? 'már naplózta' : trainer ? trainer.name : ''}</span>
                         </label>
                       </li>
                     )

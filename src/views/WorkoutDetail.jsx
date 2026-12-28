@@ -22,7 +22,7 @@ function Result({ entry }) {
 
 export default function WorkoutDetail({ workout, user, onBack, onEdit, onCopy, onDeleted }) {
   const { busy, error, run } = useAction()
-  const logged = workout.assignments.filter((a) => a.status === 'done').length
+  const logged = workout.assignments.some((a) => a.logged)
   return (
     <>
       <button className="link mb-4" onClick={onBack}>← Vissza a hétre</button>
@@ -50,10 +50,12 @@ export default function WorkoutDetail({ workout, user, onBack, onEdit, onCopy, o
       </div>
       <div className="mt-12">
         <ErrorText>{error}</ErrorText>
-        <ConfirmButton disabled={busy} question={logged ? `${logged} ember naplója is elvész. Biztos?` : 'Biztos? Nem lehet visszahozni.'}
-          onConfirm={() => run(async () => { await api('DELETE', `/workouts/${workout.id}`); onDeleted() })}>
-          Törlöm az edzést
-        </ConfirmButton>
+        {logged ? <p className="text-sm text-dust">Ezt az edzést már naplózta valaki, ezért nem törölhető.</p> : (
+          <ConfirmButton disabled={busy} question="Biztos? Nem lehet visszahozni."
+            onConfirm={() => run(async () => { await api('DELETE', `/workouts/${workout.id}`); onDeleted() })}>
+            Törlöm az edzést
+          </ConfirmButton>
+        )}
       </div>
     </>
   )

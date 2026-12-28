@@ -47,8 +47,14 @@ const publicUser = (user) => ({
   active: Boolean(user.active),
 });
 
+// Whatever a client has written stays for good; the SQL and the JS below must agree
+const LOGGED = `(status = 'done' OR client_note <> '' OR hr_avg IS NOT NULL OR hr_max IS NOT NULL OR duration_min IS NOT NULL)`;
+const isLogged = (row) =>
+  row.status === 'done' || row.client_note !== '' || [row.hr_avg, row.hr_max, row.duration_min].some((value) => value !== null);
+
 const publicLog = (row) => ({
   id: row.id,
+  logged: isLogged(row),
   status: row.status,
   clientNote: row.client_note,
   hrAvg: row.hr_avg,
@@ -408,11 +414,11 @@ export function createApp(db, { production = false, distDir } = {}) {
 
   api.put('/workouts/:id', coach, async (req, res) => {
     const workout = await ownWorkout(req);
-    const existing = await db.all('SELECT client_id, status FROM assignments WHERE workout_id = ?', [workout.id]);
+    const existing = await db.all('SELECT * FROM assignments WHERE workout_id = ?', [workout.id]);
     const data = await readWorkoutBody(req, existing.map((row) => row.client_id));
     const removed = existing.filter((row) => !data.clientIds.includes(row.client_id));
-    if (removed.some((row) => row.status === 'done')) {
-      fail(409, 'Akinek már kész az edzése, azt nem lehet levenni róla.');
+    if (removed.some(isLogged)) {
+      fail(409, 'Aki már írt a naplójába, arról nem lehet levenni az edzést.');
     }
     await db.batch([
       {
@@ -420,7 +426,7 @@ export function createApp(db, { production = false, distDir } = {}) {
         args: [data.date, data.title, data.notes, workout.id],
       },
       ...removed.map((row) => ({
-        sql: `DELETE FROM assignments WHERE workout_id = ? AND client_id = ? AND status = 'pending'`,
+        sql: `DELETE FROM assignments WHERE workout_id = ? AND client_id = ? AND NOT ${LOGGED}`,
         args: [workout.id, row.client_id],
       })),
       ...data.clientIds.map((clientId) => ({
@@ -433,10 +439,19 @@ export function createApp(db, { production = false, distDir } = {}) {
 
   api.delete('/workouts/:id', coach, async (req, res) => {
     const workout = await ownWorkout(req);
-    await db.batch([
-      { sql: 'DELETE FROM assignments WHERE workout_id = ?', args: [workout.id] },
-      { sql: 'DELETE FROM workouts WHERE id = ?', args: [workout.id] },
-    ]);
+    const tx = await db.client.transaction('write');
+    try {
+      const { rows } = await tx.execute({
+        sql: `SELECT 1 FROM assignments WHERE workout_id = ? AND ${LOGGED} LIMIT 1`,
+        args: [workout.id],
+      });
+      if (rows.length) fail(409, 'Ezt az edzést már naplózta valaki, ezért nem törölhető.');
+      await tx.execute({ sql: 'DELETE FROM assignments WHERE workout_id = ?', args: [workout.id] });
+      await tx.execute({ sql: 'DELETE FROM workouts WHERE id = ?', args: [workout.id] });
+      await tx.commit();
+    } finally {
+      tx.close();
+    }
     res.json({ ok: true });
   });
 

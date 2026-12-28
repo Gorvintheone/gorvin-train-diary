@@ -139,8 +139,39 @@ test('only assigned clients see a workout, and their log reaches the coach', asy
   assert.equal((await trainerA('PUT', `/api/workouts/${id}`, plan([]))).status, 409);
   const edited = await trainerA('PUT', `/api/workouts/${id}`, plan([clientA.id], { title: 'Láb nehéz' }));
   assert.equal(edited.body.workout.assignments[0].status, 'done');
+  assert.equal((await trainerA('DELETE', `/api/workouts/${id}`)).status, 409);
+  assert.equal((await admin('DELETE', `/api/workouts/${id}`)).status, 409);
+  assert.equal((await clientA('GET', `/api/my${range}`)).body.workouts[0].log.clientNote, 'Jól ment, 85 kg-mal.');
+});
+
+test('an untouched workout can be deleted, a half-written log protects it', async () => {
+  const date = '2027-03-01';
+  const range = `?from=${date}&to=${date}`;
+  const { id } = (await trainerA('POST', '/api/workouts', plan([clientA.id], { date }))).body.workout;
+  const [mine] = (await clientA('GET', `/api/my${range}`)).body.workouts;
+  for (const draft of [{ clientNote: 'félkész' }, { hrMax: 150 }, { durationMin: 40 }]) {
+    await clientA('PUT', `/api/my/${mine.log.id}`, { status: 'pending', ...draft });
+    assert.equal((await trainerA('DELETE', `/api/workouts/${id}`)).status, 409);
+    assert.equal((await trainerA('PUT', `/api/workouts/${id}`, plan([], { date }))).status, 409);
+  }
+  await clientA('PUT', `/api/my/${mine.log.id}`, { status: 'pending' });
   assert.equal((await trainerA('DELETE', `/api/workouts/${id}`)).status, 200);
   assert.equal((await clientA('GET', `/api/my${range}`)).body.workouts.length, 0);
+});
+
+test('a client keeps the diary when moving to another coach or being locked out', async () => {
+  const person = await join(trainerA, { role: 'client' }, 'naplos');
+  const date = '2027-04-01';
+  const range = `?from=${date}&to=${date}`;
+  await trainerA('POST', '/api/workouts', plan([person.id], { date }));
+  const [mine] = (await person('GET', `/api/my${range}`)).body.workouts;
+  await person('PUT', `/api/my/${mine.log.id}`, { status: 'done', clientNote: 'megmarad' });
+  await admin('PATCH', `/api/users/${person.id}`, { trainerId: trainerB.id });
+  assert.equal((await person('GET', `/api/my${range}`)).body.workouts[0].log.clientNote, 'megmarad');
+  await admin('PATCH', `/api/users/${person.id}`, { active: false });
+  await admin('PATCH', `/api/users/${person.id}`, { active: true });
+  await person('POST', '/api/login', { username: 'naplos', password: PASSWORD });
+  assert.equal((await person('GET', `/api/my${range}`)).body.workouts[0].log.clientNote, 'megmarad');
 });
 
 test('a comment is hidden from other clients and other coaches', async () => {
