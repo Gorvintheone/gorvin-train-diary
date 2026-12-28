@@ -4,7 +4,7 @@ import { showValue } from '../lib/records'
 import { ConfirmButton } from '../ui'
 
 /** Progress over time. Points sit at their real dates; hover, touch or focus reads one. */
-function Chart({ record }) {
+export function Chart({ record, surface = 'ring-panel' }) {
   const [active, setActive] = useState(null)
   const { entries, unit } = record
   const times = entries.map((entry) => Date.parse(entry.date))
@@ -39,7 +39,7 @@ function Chart({ record }) {
         {points.map((point, i) => (
           <button key={point.id} type="button" aria-label={`${fullDate(point.date)}: ${showValue(point.value, unit)} ${unit}`} onFocus={() => setActive(i)} onBlur={() => setActive(null)}
             className="absolute grid size-6 -translate-1/2 place-items-center rounded-full" style={{ left: `${point.x}%`, top: `${point.y}%` }}>
-            <span className={`size-2.5 rounded-full ring-2 ring-panel ${active === i ? 'bg-chalk' : 'bg-violet'}`} />
+            <span className={`size-2.5 rounded-full ring-2 ${surface} ${active === i ? 'bg-chalk' : 'bg-violet'}`} />
           </button>
         ))}
         {shown && (

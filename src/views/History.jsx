@@ -9,7 +9,7 @@ const PAGE = 30
 
 export const logFacts = (log) => [
   log.durationMin && `${log.durationMin} perc`,
-  log.hrAvg && `átlagpulzus ${log.hrAvg}`,
+  log.hrAvg && `átlagpulzus ${log.hrAvg}${log.zone ? ` (${log.zone}. zóna)` : ''}`,
   log.hrMax && `max ${log.hrMax}`,
 ].filter(Boolean).join(' · ')
 

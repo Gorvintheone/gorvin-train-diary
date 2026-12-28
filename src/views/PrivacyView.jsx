@@ -6,7 +6,9 @@ const Fact = ({ children }) => children || <mark className="bg-alarm px-1 text-i
 const DATA = [
   ['Név, felhasználónév, titkosított jelszó, edződ, és hogy mikor mit fogadtál el', 'A fiókod működtetése', 'A szolgáltatás nyújtása, GDPR 6. cikk (1) b)'],
   ['Kiosztott edzések, elvégzés, időtartam, egyéni csúcsok, az edző válaszai', 'Az edzésnapló vezetése', 'A szolgáltatás nyújtása, GDPR 6. cikk (1) b)'],
-  ['Pulzus, alvás, energia, izomláz, valamint amit a kommentben az egészségedről írsz', 'Hogy az edződ hozzád igazítsa az edzést', 'Kifejezett hozzájárulásod, GDPR 6. cikk (1) a) és 9. cikk (2) a)'],
+  ['Kliensként: profilkép, születési év, nem, cél', 'Hogy kövesd a fejlődésedet, és ha megosztod, az edződ megismerjen, és hozzád igazítsa az edzést', 'Hozzájárulásod, amelyet a mező kitöltésével adsz meg, GDPR 6. cikk (1) a)'],
+  ['Edzőként: profilkép, összefoglaló, bemutatkozás, szakterület, végzettség, szolgáltatások', 'Hogy a klienseid megismerjenek', 'Hozzájárulásod, amelyet a mező kitöltésével adsz meg, GDPR 6. cikk (1) a)'],
+  ['Pulzus, maximális pulzus, pulzuszónák, testsúly, magasság, alvás, energia, izomláz, valamint amit a kommentben vagy a célodnál az egészségedről írsz', 'Hogy az edződ hozzád igazítsa az edzést, és te is kövesd a fejlődésedet', 'Kifejezett hozzájárulásod, GDPR 6. cikk (1) a) és 9. cikk (2) a)'],
   ['IP-cím a szervernaplóban és a belépési próbálkozásoknál', 'Az oldal védelme', 'Jogos érdek: a biztonságos működés, GDPR 6. cikk (1) f)'],
 ]
 
@@ -40,7 +42,8 @@ export default function PrivacyView() {
         </ul>
       </Part>
       <Part title="Ki látja?">
-        <p>Te, az edződ és az app főadminja. A kommentedet, a pulzusodat és azt, hogy hogy vagy, más kliens nem látja. Ha edzőt váltasz, a korábbi edződ a naplódat többé nem látja.</p>
+        <p>A naplódat te, az edződ és az app főadminja. A kommentedet, a pulzusodat és azt, hogy hogy vagy, más kliens nem látja. Ha edzőt váltasz, a korábbi edződ a naplódat többé nem látja.</p>
+        <p>A kliens profilját, a képével és a testsúlyával együtt, az appban csak ő maga látja. Ha bekapcsolja „Az edzőm láthatja” kapcsolót, a mostani edzője is látja. Edzőváltáskor ez magától kikapcsol. A főadmin csak akkor látja, ha ő a kliens edzője, és a kliens ezt bekapcsolta. Az edző profilját a saját kliensei és a főadmin látják. A profilképeken nem használunk arcfelismerést.</p>
         <p>A terem kijelzőjén az aznapi edzés mellett ott lehet a neved, és hogy kész vagy-e vele.</p>
         <p>Az adatokat <Fact>{legal.hosting}</Fact> tároljuk. A cég adatfeldolgozóként, a mi utasításaink szerint kezeli őket. Mivel amerikai cégről van szó, előfordulhat, hogy az Egyesült Államokból is hozzáférnek az adatokhoz. Ezt az EU–USA adatvédelmi keretrendszer (Data Privacy Framework) szerinti tanúsítványa fedezi, ha pedig az megszűnne, az EU általános szerződési feltételei. A szerződés <a className="text-lilac underline" href="https://www.digitalocean.com/legal/data-processing-agreement" rel="noreferrer">itt olvasható</a>.</p>
         <p>Az adataidat nem adjuk el, és reklámra nem használjuk.</p>
@@ -49,7 +52,7 @@ export default function PrivacyView() {
         <p>Amíg van fiókod. Ha törlöd, az adataid azonnal kikerülnek az appból, a biztonsági mentésekből pedig 30 napon belül. A szervernaplók {legal.serverLogDays} nap után törlődnek.</p>
       </Part>
       <Part title="Kötelező megadni?">
-        <p>A név, a felhasználónév és a jelszó kell a fiókhoz. Az egészségügyi adatok önkéntesek, nélkülük is használhatod a naplót.</p>
+        <p>A név, a felhasználónév és a jelszó kell a fiókhoz. Az egészségügyi adatok önkéntesek, nélkülük is használhatod a naplót. A profil minden mezője önkéntes. Ha kitörlöd, az appból azonnal, a biztonsági mentésekből 30 napon belül eltűnik.</p>
       </Part>
       <Part title="Jogaid">
         <p>Kérheted az adataid másolatát, javítását, törlését, a kezelésük korlátozását és hordozható formában való kiadását, és tiltakozhatsz a jogos érdeken alapuló kezelés ellen. A hozzájárulásod bármikor visszavonhatod a Fiók oldalon. Ez a korábbi adatkezelést nem teszi jogellenessé. Egy hónapon belül válaszolunk.</p>

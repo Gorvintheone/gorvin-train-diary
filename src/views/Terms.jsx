@@ -15,7 +15,7 @@ export const PrivacyLink = ({ children = 'Adatkezelési tájékoztató' }) => (
   <a className="font-semibold text-lilac underline underline-offset-4" href="/#/adatkezeles" target="_blank" rel="noreferrer">{children}</a>
 )
 
-export const HEALTH_TEXT = 'Hozzájárulok, hogy az app kezelje az egészségemre utaló adataimat (pulzus, alvás, energia, izomláz, és amit a kommentben erről írok), hogy az edzőm hozzám igazítsa az edzést. Az edzőm és az app főadminja látja. Bármikor visszavonhatom a Fiók oldalon.'
+export const HEALTH_TEXT = 'Hozzájárulok, hogy az app kezelje az egészségemre utaló adataimat (pulzus, maximális pulzus, pulzuszónák, testsúly, magasság, alvás, energia, izomláz, és amit a kommentben vagy a célomnál erről írok), hogy az edzőm hozzám igazítsa az edzést, és én is követhessem a fejlődésemet. Az edzőm és az app főadminja látja, a profilom adatait viszont csak az edzőm, és csak akkor, ha ezt külön bekapcsolom. Bármikor visszavonhatom a Fiók oldalon.'
 
 /** The boxes nobody may tick on the user's behalf, so each starts empty. */
 export function TermsFields({ value, onChange, client }) {
@@ -48,7 +48,7 @@ export function TermsView({ user, onAccepted, onSignedOut }) {
       <h1 className="text-4xl">Mielőtt továbblépsz</h1>
       <p className="text-dust">Leírtuk, milyen adataidat kezeli az app, és ki látja őket. Ezt egyszer kell elfogadnod.</p>
       <TermsFields value={terms} onChange={setTerms} client={client} />
-      {client && <p className="text-sm text-dust">Hozzájárulás nélkül is használhatod a naplót, csak a pulzus és a „Hogy vagy ma?” marad ki. Ha korábban már megadtál ilyet, most törlődik.</p>}
+      {client && <p className="text-sm text-dust">Hozzájárulás nélkül is használhatod a naplót, csak a pulzus, a „Hogy vagy ma?”, a testsúly és a magasság marad ki. Ha nem jelölöd be, és korábban már megadtál ilyet, a Tovább gombbal törlődik.</p>}
       <ErrorText>{error}</ErrorText>
       <div className="flex flex-wrap items-center gap-6">
         <button className="btn px-8" disabled={busy}>Tovább</button>

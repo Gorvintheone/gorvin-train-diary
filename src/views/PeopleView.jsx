@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { api } from '../lib/api'
 import { ConfirmButton, CopyButton, ErrorText, Field, useAction, useLoad } from '../ui'
+import Avatar from './Avatar'
 import Groups from './Groups'
 
 const inviteUrl = (code) => `${window.location.origin}/?meghivo=${code}`
@@ -71,6 +72,7 @@ function Person({ person, admin, trainers, onChanged }) {
   return (
     <li className="border-b border-line py-3">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <Avatar person={person} />
         <div className="min-w-40 flex-1">
           <p className={`text-lg font-bold ${person.active ? '' : 'text-dust line-through'}`}>
             {person.role === 'client' ? <a className="underline decoration-line decoration-2 underline-offset-4 hover:decoration-violet" href={`#/kliens/${person.id}`}>{person.name}</a> : person.name}

@@ -10,8 +10,8 @@ export async function api(method, path, body) {
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
+      headers: body ? { 'Content-Type': body instanceof Blob ? body.type : 'application/json' } : undefined,
+      body: body && !(body instanceof Blob) ? JSON.stringify(body) : body,
     })
   } catch {
     throw new ApiError(0, 'Nem érem el a szervert. Nézd meg a netkapcsolatot, és próbáld újra.')

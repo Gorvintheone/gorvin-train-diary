@@ -76,6 +76,32 @@ const SCHEMA = [
     lower_better INTEGER NOT NULL DEFAULT 0,
     date TEXT NOT NULL
   )`,
+  // These cascade, so that an earlier version can still delete an account after a rollback
+  `CREATE TABLE IF NOT EXISTS profiles (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    birth_year INTEGER,
+    sex TEXT NOT NULL DEFAULT '',
+    goal TEXT NOT NULL DEFAULT '',
+    height_cm INTEGER,
+    max_hr INTEGER,
+    shared INTEGER NOT NULL DEFAULT 0, -- whether the client's coach may see it
+    headline TEXT NOT NULL DEFAULT '',
+    bio TEXT NOT NULL DEFAULT '',
+    specialties TEXT NOT NULL DEFAULT '',
+    qualifications TEXT NOT NULL DEFAULT '',
+    services TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS photos (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    jpeg BLOB NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS weights (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    kg REAL NOT NULL,
+    UNIQUE (client_id, date)
+  )`,
   `CREATE TABLE IF NOT EXISTS consents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id),
@@ -93,6 +119,7 @@ const ADDED_COLUMNS = {
   users: {
     terms_version: `TEXT NOT NULL DEFAULT ''`,
     health_consent: 'INTEGER', // null until asked
+    photo_at: 'INTEGER', // when the picture in `photos` last changed
     deleted_at: 'INTEGER', // only coaches: the row stays, without a name, under the workouts they wrote
   },
   assignments: {

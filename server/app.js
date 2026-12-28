@@ -5,7 +5,9 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import legal from './legal.json' with { type: 'json' };
 import { badges, fold, groupRecords, streaks } from './progress.js';
+import { deleteProfile, profileRoutes, profileStore, stopSharing, withdrawHealthProfile } from './profile.js';
 import * as v from './validate.js';
+import { estimateMaxHr, zoneOf } from './zones.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const SESSION_DAYS = 30;
@@ -49,6 +51,7 @@ const publicUser = (user) => ({
   role: user.role,
   trainerId: user.trainer_id,
   active: Boolean(user.active),
+  photoAt: user.photo_at,
 });
 
 // Whatever a client has written stays for good; the SQL and the JS below must agree
@@ -63,12 +66,21 @@ const publicLog = (row) => ({
   clientNote: row.client_note,
   hrAvg: row.hr_avg,
   hrMax: row.hr_max,
+  zone: null,
   durationMin: row.duration_min,
   completedAt: row.completed_at,
   reply: row.coach_reply,
   replyBy: row.reply_by_name ?? null,
   replySeen: Boolean(row.reply_seen),
 });
+
+const sharesWith = (viewer, client) => Boolean(client.shared) && client.trainer_id === viewer.id;
+
+// The zone gives away the profile it is counted from, so it follows the same sharing
+const zoneFor = (viewer, row) =>
+  viewer.role === 'client' || sharesWith(viewer, row)
+    ? zoneOf(row.hr_avg, row.max_hr ?? estimateMaxHr(row.birth_year))
+    : null;
 
 const publicCheckin = (row) =>
   row.sleep ? { sleep: row.sleep, energy: row.energy, soreness: row.soreness } : null;
@@ -164,6 +176,7 @@ export function createApp(db, { production = false, distDir } = {}) {
       : [
           { sql: 'UPDATE assignments SET hr_avg = NULL, hr_max = NULL WHERE client_id = ?', args: [userId] },
           { sql: 'DELETE FROM checkins WHERE client_id = ?', args: [userId] },
+          ...withdrawHealthProfile(userId),
         ]),
   ];
 
@@ -266,6 +279,11 @@ export function createApp(db, { production = false, distDir } = {}) {
     next();
   };
   const coach = only('admin', 'trainer');
+  const requireHealthConsent = (req) => {
+    if (req.user.health_consent !== 1) fail(403, 'Ehhez előbb hozzájárulás kell, a Fiók oldalon tudod megadni.');
+  };
+  const profiles = profileStore(db);
+  profileRoutes(api, { db, only, requireHealthConsent, publicUser });
 
   api.get('/me', async (req, res) => {
     const trainer =
@@ -293,6 +311,7 @@ export function createApp(db, { production = false, distDir } = {}) {
         sql: `UPDATE assignments SET client_note = '', coach_reply = '', coach_reply_by = NULL, reply_seen = 1 WHERE client_id = ?`,
         args: [req.user.id],
       });
+      statements.push({ sql: `UPDATE profiles SET goal = '' WHERE user_id = ?`, args: [req.user.id] });
     }
     await db.batch(statements);
     res.json({ ok: true });
@@ -309,6 +328,7 @@ export function createApp(db, { production = false, distDir } = {}) {
       [id],
     );
     const trainer = req.user.trainer_id && (await db.get('SELECT name FROM users WHERE id = ?', [req.user.trainer_id]));
+    const photo = await db.get('SELECT jpeg FROM photos WHERE user_id = ?', [id]);
     const groups = await db.all('SELECT id, name FROM groups WHERE owner_id = ?', [id]);
     const consents = await db.all('SELECT kind, granted, version, at FROM consents WHERE user_id = ? ORDER BY id', [id]);
     const data = {
@@ -343,12 +363,16 @@ export function createApp(db, { production = false, distDir } = {}) {
       irtEdzesek: (await db.all('SELECT date, title, notes FROM workouts WHERE trainer_id = ? ORDER BY date, id', [id])).map((row) => ({
         nap: row.date, edzes: row.title, terv: row.notes,
       })),
+      profil: await profiles.read(req.user),
+      profilkep: photo ? `data:image/jpeg;base64,${Buffer.from(photo.jpeg).toString('base64')}` : null,
+      testsuly: (await profiles.weights(id)).map((row) => ({ nap: row.date, kg: row.value })),
       csoportok: groups.map((group) => group.name),
     };
     res.set('Content-Disposition', 'attachment; filename="edzesnaplo-adataim.json"').json(data);
   });
 
   const deleteLogin = (id) => [
+    ...deleteProfile(id),
     { sql: 'DELETE FROM consents WHERE user_id = ?', args: [id] },
     { sql: 'DELETE FROM sessions WHERE user_id = ?', args: [id] },
   ];
@@ -367,6 +391,7 @@ export function createApp(db, { production = false, distDir } = {}) {
   async function deleteTrainer(id) {
     const admin = await db.get(`SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1`);
     await db.batch([
+      stopSharing('trainer_id = ?', [id]),
       { sql: 'UPDATE users SET trainer_id = ? WHERE trainer_id = ?', args: [admin.id, id] },
       { sql: 'DELETE FROM invites WHERE used_at IS NULL AND (trainer_id = ? OR created_by = ?)', args: [id, id] },
       { sql: 'DELETE FROM group_members WHERE group_id IN (SELECT id FROM groups WHERE owner_id = ?)', args: [id] },
@@ -374,7 +399,7 @@ export function createApp(db, { production = false, distDir } = {}) {
       { sql: 'DELETE FROM workouts WHERE trainer_id = ? AND id NOT IN (SELECT workout_id FROM assignments)', args: [id] },
       ...deleteLogin(id),
       {
-        sql: `UPDATE users SET name = 'Törölt edző', username = ?, password_hash = '', active = 0, terms_version = '', deleted_at = ? WHERE id = ?`,
+        sql: `UPDATE users SET name = 'Törölt edző', username = ?, password_hash = '', active = 0, terms_version = '', photo_at = NULL, deleted_at = ? WHERE id = ?`,
         args: [`torolt-${id}-${randomCode(6)}`, Date.now(), id],
       },
     ]);
@@ -417,16 +442,19 @@ export function createApp(db, { production = false, distDir } = {}) {
     return row.id;
   };
 
+  const clientFor = (viewer, row) => ({ ...publicUser(row), photoAt: sharesWith(viewer, row) ? row.photo_at : null });
+
   api.get('/people', coach, async (req, res) => {
     const admin = req.user.role === 'admin';
     const clients = await db.all(
-      `SELECT * FROM users WHERE role = 'client' ${admin ? '' : 'AND trainer_id = ?'} ORDER BY name COLLATE NOCASE`,
+      `SELECT u.*, p.shared FROM users u LEFT JOIN profiles p ON p.user_id = u.id
+       WHERE role = 'client' ${admin ? '' : 'AND trainer_id = ?'} ORDER BY name COLLATE NOCASE`,
       admin ? [] : [req.user.id],
     );
     const trainers = admin
       ? await db.all(`SELECT * FROM users WHERE role IN ('admin', 'trainer') AND deleted_at IS NULL ORDER BY role, name COLLATE NOCASE`)
       : [req.user];
-    res.json({ clients: clients.map(publicUser), trainers: trainers.map(publicUser) });
+    res.json({ clients: clients.map((row) => clientFor(req.user, row)), trainers: trainers.map(publicUser) });
   });
 
   api.patch('/users/:id', only('admin'), async (req, res) => {
@@ -441,6 +469,7 @@ export function createApp(db, { production = false, distDir } = {}) {
     const statements = [
       { sql: 'UPDATE users SET trainer_id = ?, active = ? WHERE id = ?', args: [trainerId, active, target.id] },
     ];
+    if (trainerId !== target.trainer_id) statements.push(stopSharing('id = ?', [target.id]));
     if (!active) statements.push({ sql: 'DELETE FROM sessions WHERE user_id = ?', args: [target.id] });
     await db.batch(statements);
     res.json({ user: publicUser({ ...target, trainer_id: trainerId, active }) });
@@ -523,11 +552,12 @@ export function createApp(db, { production = false, distDir } = {}) {
       args,
     );
     const assignments = await db.all(
-      `SELECT a.*, c.name AS client_name, c.trainer_id AS client_trainer_id, r.name AS reply_by_name, h.sleep, h.energy, h.soreness
+      `SELECT a.*, c.name AS client_name, c.trainer_id AS client_trainer_id, r.name AS reply_by_name, h.sleep, h.energy, h.soreness, p.birth_year, p.max_hr, p.shared
        FROM assignments a
        JOIN users c ON c.id = a.client_id JOIN workouts w ON w.id = a.workout_id
        LEFT JOIN users r ON r.id = a.coach_reply_by
        LEFT JOIN checkins h ON h.client_id = a.client_id AND h.date = w.date
+       LEFT JOIN profiles p ON p.user_id = a.client_id
        WHERE ${where} ORDER BY c.name COLLATE NOCASE`,
       args,
     );
@@ -536,6 +566,7 @@ export function createApp(db, { production = false, distDir } = {}) {
       ...publicWorkout(row),
       assignments: (byWorkout.get(row.id) ?? []).map((a) => ({
         ...publicLog(a),
+        zone: zoneFor(viewer, { ...a, trainer_id: a.client_trainer_id }),
         clientId: a.client_id,
         clientName: a.client_name,
         checkin: publicCheckin(a),
@@ -771,16 +802,18 @@ export function createApp(db, { production = false, distDir } = {}) {
 
   // ---------- History and records, shared by the client and the coach ----------
 
-  /** `trainerId` limits the history to that coach's own workouts. */
-  async function history(clientId, query, trainerId) {
+  /** A coach gets only the workouts they wrote themselves. */
+  async function history(viewer, client, query) {
+    const trainerId = viewer.role === 'trainer' ? viewer.id : null;
     const rows = await db.all(
       `SELECT a.*, w.id AS w_id, w.trainer_id, w.date, w.title, w.notes, t.name AS trainer_name,
-         r.name AS reply_by_name, h.sleep, h.energy, h.soreness
+         r.name AS reply_by_name, h.sleep, h.energy, h.soreness, p.birth_year, p.max_hr, p.shared
        FROM assignments a JOIN workouts w ON w.id = a.workout_id JOIN users t ON t.id = w.trainer_id
        LEFT JOIN users r ON r.id = a.coach_reply_by
        LEFT JOIN checkins h ON h.client_id = a.client_id AND h.date = w.date
+       LEFT JOIN profiles p ON p.user_id = a.client_id
        WHERE a.client_id = ? AND w.date <= ? ${trainerId ? 'AND w.trainer_id = ?' : ''} ORDER BY w.date DESC, w.id DESC`,
-      [clientId, v.date(query.today), ...(trainerId ? [trainerId] : [])],
+      [client.id, v.date(query.today), ...(trainerId ? [trainerId] : [])],
     );
     const words = fold(v.text(query.q, 'Keresés', { max: 100 })).split(/\s+/).filter(Boolean);
     const found = rows.filter((row) => {
@@ -792,7 +825,7 @@ export function createApp(db, { production = false, distDir } = {}) {
       total: found.length,
       workouts: found.slice(offset, offset + HISTORY_PAGE).map((row) => ({
         ...publicWorkout({ ...row, id: row.w_id }),
-        log: publicLog(row),
+        log: { ...publicLog(row), zone: zoneFor(viewer, { ...row, trainer_id: client.trainer_id }) },
         checkin: publicCheckin(row),
       })),
     };
@@ -801,22 +834,22 @@ export function createApp(db, { production = false, distDir } = {}) {
   const recordsOf = async (clientId) => groupRecords(await db.all('SELECT * FROM records WHERE client_id = ?', [clientId]));
 
   const ownClient = async (req) => {
-    const row = await db.get(`SELECT * FROM users WHERE id = ? AND role = 'client'`, [req.params.id]);
+    const row = await db.get(`SELECT u.*, p.shared FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = ? AND role = 'client'`, [req.params.id]);
     if (!row || (req.user.role !== 'admin' && row.trainer_id !== req.user.id)) fail(404, 'Nincs ilyen kliens.');
     return row;
   };
 
   api.get('/clients/:id', coach, async (req, res) => {
     const client = await ownClient(req);
-    res.json({ client: publicUser(client), records: await recordsOf(client.id) });
+    res.json({ client: clientFor(req.user, client), records: await recordsOf(client.id), ...(await profiles.forCoach(req.user, client)) });
   });
 
   api.get('/clients/:id/history', coach, async (req, res) => {
     const client = await ownClient(req);
-    res.json(await history(client.id, req.query, req.user.role === 'admin' ? null : req.user.id));
+    res.json(await history(req.user, client, req.query));
   });
 
-  api.get('/my/history', only('client'), async (req, res) => res.json(await history(req.user.id, req.query)));
+  api.get('/my/history', only('client'), async (req, res) => res.json(await history(req.user, req.user, req.query)));
 
   api.get('/my/progress', only('client'), async (req, res) => {
     const today = v.date(req.query.today);
@@ -853,10 +886,6 @@ export function createApp(db, { production = false, distDir } = {}) {
 
   // ---------- How the client feels today ----------
 
-  const requireHealthConsent = (req) => {
-    if (req.user.health_consent !== 1) fail(403, 'Ehhez előbb hozzájárulás kell, a Fiók oldalon tudod megadni.');
-  };
-
   api.put('/my/checkin', only('client'), async (req, res) => {
     requireHealthConsent(req);
     const date = v.date(req.body?.date);
@@ -890,14 +919,15 @@ export function createApp(db, { production = false, distDir } = {}) {
   api.get('/my', only('client'), async (req, res) => {
     const rows = await db.all(
       `SELECT a.*, w.id AS w_id, w.trainer_id, w.date, w.title, w.notes, t.name AS trainer_name,
-         r.name AS reply_by_name, h.sleep, h.energy, h.soreness
+         r.name AS reply_by_name, h.sleep, h.energy, h.soreness, p.birth_year, p.max_hr, p.shared
        FROM assignments a JOIN workouts w ON w.id = a.workout_id JOIN users t ON t.id = w.trainer_id
        LEFT JOIN users r ON r.id = a.coach_reply_by
        LEFT JOIN checkins h ON h.client_id = a.client_id AND h.date = w.date
+       LEFT JOIN profiles p ON p.user_id = a.client_id
        WHERE a.client_id = ? AND w.date BETWEEN ? AND ? ORDER BY w.date, w.id`,
       [req.user.id, v.date(req.query.from), v.date(req.query.to)],
     );
-    res.json({ workouts: rows.map((row) => ({ ...publicWorkout({ ...row, id: row.w_id }), log: publicLog(row), checkin: publicCheckin(row) })) });
+    res.json({ workouts: rows.map((row) => ({ ...publicWorkout({ ...row, id: row.w_id }), log: { ...publicLog(row), zone: zoneFor(req.user, row) }, checkin: publicCheckin(row) })) });
   });
 
   api.put('/my/:id', only('client'), async (req, res) => {

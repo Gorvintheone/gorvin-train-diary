@@ -27,7 +27,7 @@ export default function AccountView({ user, onChanged, onSignedOut }) {
   return (
     <div className="max-w-md space-y-10">
       <div>
-        <h1 className="text-4xl">{user.name}</h1>
+        <h2 className="text-2xl">{user.name}</h2>
         <p className="mt-3 text-dust">
           {roles[user.role]}, felhasználónév: {user.username}
           {user.trainerName && <>. Edződ: {user.trainerName}</>}
