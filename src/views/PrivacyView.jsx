@@ -26,7 +26,7 @@ export default function PrivacyView() {
         <p className="mt-3 text-dust">Változat: {legal.version}</p>
       </div>
       <Part title="Ki kezeli az adataidat?">
-        <p><Fact>{legal.operator}</Fact>, e-mail: <Fact>{legal.email}</Fact>. Az app ingyenes tesztverzió, 18 éven felülieknek.</p>
+        <p><Fact>{legal.operator}</Fact>, e-mail: <Fact>{legal.email && <a className="text-lilac underline" href={`mailto:${legal.email}`}>{legal.email}</a>}</Fact>. Az app ingyenes tesztverzió, 18 éven felülieknek.</p>
       </Part>
       <Part title="Milyen adatot, miért?">
         <ul className="border-t border-line">
@@ -42,7 +42,8 @@ export default function PrivacyView() {
       <Part title="Ki látja?">
         <p>Te, az edződ és az app főadminja. A kommentedet, a pulzusodat és azt, hogy hogy vagy, más kliens nem látja. Ha edzőt váltasz, a korábbi edződ a naplódat többé nem látja.</p>
         <p>A terem kijelzőjén az aznapi edzés mellett ott lehet a neved, és hogy kész vagy-e vele.</p>
-        <p>Az adatokat itt tároljuk: <Fact>{legal.hosting}</Fact>. Nem adjuk el, és reklámra nem használjuk.</p>
+        <p>Az adatokat <Fact>{legal.hosting}</Fact> tároljuk. A cég adatfeldolgozóként, a mi utasításaink szerint kezeli őket. Mivel amerikai cégről van szó, előfordulhat, hogy az Egyesült Államokból is hozzáférnek az adatokhoz. Ezt az EU–USA adatvédelmi keretrendszer (Data Privacy Framework) szerinti tanúsítványa fedezi, ha pedig az megszűnne, az EU általános szerződési feltételei. A szerződés <a className="text-lilac underline" href="https://www.digitalocean.com/legal/data-processing-agreement" rel="noreferrer">itt olvasható</a>.</p>
+        <p>Az adataidat nem adjuk el, és reklámra nem használjuk.</p>
       </Part>
       <Part title="Meddig marad meg?">
         <p>Amíg van fiókod. Ha törlöd, az adataid azonnal kikerülnek az appból, a biztonsági mentésekből pedig 30 napon belül. A szervernaplók {legal.serverLogDays} nap után törlődnek.</p>
