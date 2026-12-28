@@ -28,7 +28,8 @@ Nginxes szerverre, a meglévő oldalak mellé, root felhasználóként:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Gorvintheone/gorvin-train-diary/web-app/deploy/telepites.sh -o telepites.sh
-bash telepites.sh edzes.gorvinws.com
+bash telepites.sh gorvinws.com --lecserel   # a mostani oldal helyére
+bash telepites.sh gorvinws.com --vissza     # a régi oldal visszaállítása
 ```
 
 A telepítő saját Node.js-t, szolgáltatást és nginx beállítást hoz létre, a többi oldalhoz nem nyúl. A kész csomagot a `kiadas` ágról tölti le, így kevés memóriával is elfut. Újra futtatva frissít, előtte menti az adatbázist, és ha az új változat nem indul el, visszateszi az előzőt.

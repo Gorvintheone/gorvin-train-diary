@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # Az edzésnapló telepítése és frissítése egy nginxes szerveren, a többi oldal mellé.
 #
-#   bash telepites.sh edzes.gorvinws.com
+#   bash telepites.sh edzes.gorvinws.com            új címre
+#   bash telepites.sh gorvinws.com --lecserel       egy meglévő oldal helyére
+#   bash telepites.sh gorvinws.com --vissza         a lecserélt oldal visszaállítása
 #
-# Csak a saját fájljait hozza létre, a meglévő oldalakhoz és a szerver saját
-# Node-jához nem nyúl. Újra futtatva a legfrissebb változatra frissít.
+# A többi oldalhoz és a szerver saját Node-jához nem nyúl. Lecserélésnél a régi
+# oldal fájljai a helyükön maradnak, az nginx beállításáról mentés készül.
+# Újra futtatva a legfrissebb változatra frissít.
 set -euo pipefail
+# Ha mégis elfogyna a memória, a rendszer ezt állítsa le, ne a futó oldalakat
+echo 800 2>/dev/null >/proc/self/oom_score_adj || true
 
 DOMAIN="${1:-}"
+MODE="${2:-}"
 PORT="${PORT:-3917}"
 PACKAGE="https://codeload.github.com/Gorvintheone/gorvin-train-diary/tar.gz/refs/heads/kiadas"
 NAME="gorvin-train-diary"
@@ -15,19 +21,45 @@ BASE="/opt/$NAME"
 DATA="/var/lib/$NAME"
 ENV_FILE="/etc/$NAME.env"
 UNIT="/etc/systemd/system/$NAME.service"
+NGINX_BACKUP="/var/backups/$NAME/nginx"
 
 say() { printf '\n\033[1;35m%s\033[0m\n' "$*"; }
 stop() { printf '\n\033[1;31mMegálltam: %s\033[0m\n' "$*" >&2; exit 1; }
+
+restore_nginx() {
+  BACKUP_DIR="$NGINX_BACKUP" "$BASE/node/bin/node" "$1/deploy/nginx-csere.js" restore
+  nginx -t 2>/dev/null || stop "az nginx nem fogadja el a visszaállított beállítást. A mentés itt van: $NGINX_BACKUP"
+  systemctl reload nginx
+}
+# Igaz, ha a cím https-en tényleg az edzésnaplót adja
+serves_app() {
+  local _ page
+  for _ in $(seq 10); do
+    page="$(curl -fsSk --noproxy '*' -m 5 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/" 2>/dev/null || true)"
+    if [[ "$page" == *"<title>Gorvin Train Diary</title>"* ]]; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
 
 # ---------- 1. Ellenőrzés, még semmit sem változtat ----------
 say "1/6 Ellenőrzöm a szervert"
 [[ "$DOMAIN" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || stop "add meg a címet, például: bash telepites.sh edzes.gorvinws.com"
 [[ $EUID -eq 0 ]] || stop "root felhasználóként kell futtatni."
+[[ "$MODE" =~ ^(|--lecserel|--vissza)$ ]] || stop "ismeretlen kapcsoló: $MODE"
 for tool in curl tar gzip systemctl nginx; do
   command -v "$tool" >/dev/null || stop "hiányzik ez a program: $tool"
 done
 systemctl is-active --quiet nginx || stop "az nginx nem fut ezen a szerveren."
 nginx -t 2>/dev/null || stop "az nginx jelenlegi beállítása már most hibás (nginx -t), azt kell előbb rendbe tenni."
+
+if [[ "$MODE" == --vissza ]]; then
+  [[ -x "$BASE/node/bin/node" ]] || stop "az app nincs telepítve."
+  restore_nginx "$BASE/app"
+  say "Visszaállt a régi oldal: https://$DOMAIN"
+  echo "Az edzésnapló adatai megmaradtak."
+  exit 0
+fi
 
 NGINX_ALL="$(nginx -T 2>/dev/null)"
 if grep -qE 'include[[:space:]]+[^;]*sites-enabled/' <<<"$NGINX_ALL"; then
@@ -35,10 +67,17 @@ if grep -qE 'include[[:space:]]+[^;]*sites-enabled/' <<<"$NGINX_ALL"; then
 else
   SITE="/etc/nginx/conf.d/$NAME.conf"; LINK=""
 fi
+REPLACE=""
 if [[ -e "$SITE" ]]; then
   grep -qwF "server_name $DOMAIN;" "$SITE" || stop "az app már egy másik címen fut, lásd: $SITE"
-elif sed 's/#.*//' <<<"$NGINX_ALL" | tr '\n' ' ' | grep -oE 'server_name[[:space:]][^;]*' | tr -s '[:space:]' '\n' | grep -qxF "$DOMAIN"; then
-  stop "a $DOMAIN címet már használja egy másik oldal."
+elif sed 's/#.*//' <<<"$NGINX_ALL" | tr '\n' ' ' | grep -oE 'server_name[[:space:]][^;]*' | tr -s '[:space:]' '\n' | grep -xF "$DOMAIN" >/dev/null; then
+  if grep -qE "^[[:space:]]*# $NAME\$" <<<"$NGINX_ALL"; then
+    REPLACE=done
+  elif [[ "$MODE" == --lecserel ]]; then
+    REPLACE=yes
+  else
+    stop "a $DOMAIN címet már használja egy másik oldal. Ha a helyére kerüljön az app: bash telepites.sh $DOMAIN --lecserel"
+  fi
 fi
 if [[ ! -e "$UNIT" ]] && (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
   stop "a $PORT port foglalt. Futtasd így: PORT=3918 bash telepites.sh $DOMAIN"
@@ -57,7 +96,7 @@ SWAP_MB="$(awk '/^SwapFree:/ {print int($2 / 1024)}' /proc/meminfo)"
 DISK_MB="$(df -Pm /opt | awk 'NR == 2 {print $4}')"
 echo "Szabad memória: $MEM_MB MB, swap: $SWAP_MB MB, szabad hely: $DISK_MB MB"
 ((DISK_MB >= 500)) || stop "kevés a szabad hely, legalább 500 MB kell."
-((MEM_MB + SWAP_MB >= 200)) || stop "kevés a szabad memória, legalább 200 MB kell. Küldd el ezt az üzenetet, és megnézzük, mi foglalja."
+((MEM_MB + SWAP_MB >= 120)) || stop "kevés a szabad memória, legalább 120 MB kell. Küldd el ezt az üzenetet, és megnézzük, mi foglalja."
 
 # ---------- 2. Saját Node, a rendszerétől külön ----------
 say "2/6 Node.js, csak ennek az appnak"
@@ -69,7 +108,8 @@ if [[ ! -x "$BASE/node/bin/node" ]]; then
   FILE="$(awk '{print $2}' "$TMP/sums" | grep -E "^node-v[0-9.]+-linux-$ARCH\.tar\.gz$")"
   curl -fsSL "$DIST/$FILE" -o "$TMP/$FILE"
   (cd "$TMP" && grep " $FILE\$" sums | sha256sum -c - >/dev/null) || stop "a letöltött Node.js sérült."
-  # gzip, mert az xz kicsomagolása sok memóriát kér; az npm nem kell
+  # gzip, mert az xz kicsomagolása sok memóriát kér; az npm nem kell. A /tmp helyett
+  # az /opt alatt dolgozik, mert a /tmp sok szerveren a memóriában van.
   mkdir "$TMP/node"
   tar -xzf "$TMP/$FILE" -C "$TMP/node" --strip-components=1 "${FILE%.tar.gz}/bin/node" "${FILE%.tar.gz}/LICENSE"
   rm "$TMP/$FILE"
@@ -86,6 +126,10 @@ mkdir "$TMP/app"
 tar -xzf "$TMP/app.tar.gz" -C "$TMP/app" --strip-components=1 --no-same-owner
 [[ -s "$TMP/app/VERSION" && -s "$TMP/app/dist/index.html" ]] || stop "a letöltött csomag hiányos."
 echo "Változat: $(cat "$TMP/app/VERSION")"
+if [[ "$REPLACE" == yes ]]; then
+  "$BASE/node/bin/node" "$TMP/app/deploy/nginx-csere.js" check "$DOMAIN" "$PORT" <<<"$NGINX_ALL" ||
+    stop "a mostani $DOMAIN oldalt nem tudom biztonságosan lecserélni. Semmi sem változott, küldd el ezt az üzenetet."
+fi
 chmod 755 "$TMP/app"
 mv "$TMP/app" "$NEW"
 
@@ -127,6 +171,9 @@ EnvironmentFile=$ENV_FILE
 ExecStart=$BASE/node/bin/node --max-old-space-size=128 server/index.js
 Restart=on-failure
 RestartSec=3
+# Memóriahiánynál ez álljon le előbb, ne a szerver többi oldala
+MemoryMax=220M
+OOMScoreAdjust=500
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
@@ -168,6 +215,27 @@ done
 
 # ---------- 6. nginx és HTTPS ----------
 say "6/6 Webcím"
+if [[ "$REPLACE" == yes ]]; then
+  BACKUP_DIR="$NGINX_BACKUP" "$BASE/node/bin/node" "$BASE/app/deploy/nginx-csere.js" apply "$DOMAIN" "$PORT" <<<"$NGINX_ALL"
+  if ! nginx -t 2>"$TMP/nginx.log"; then
+    cat "$TMP/nginx.log"
+    restore_nginx "$BASE/app"
+    stop "az nginx nem fogadta el az új beállítást, ezért visszaállítottam a régi oldalt."
+  fi
+  systemctl reload nginx
+  if ! serves_app; then
+    restore_nginx "$BASE/app"
+    stop "a $DOMAIN címen nem jelent meg az app, ezért visszaállítottam a régi oldalt."
+  fi
+  say "Kész: https://$DOMAIN"
+  echo "A régi oldal így hozható vissza: bash telepites.sh $DOMAIN --vissza"
+  exit 0
+fi
+if [[ "$REPLACE" == done ]]; then
+  serves_app || stop "az app fut, de a $DOMAIN címen nem látszik."
+  say "Frissítve: https://$DOMAIN"
+  exit 0
+fi
 if [[ ! -e "$SITE" ]]; then
   V6=""; [[ -e /proc/net/if_inet6 ]] && V6="listen [::]:80;"
   cat >"$SITE" <<NGINX
@@ -185,9 +253,9 @@ server {
 }
 NGINX
   [[ -z "$LINK" ]] || ln -s "$SITE" "$LINK"
-  if ! nginx -t 2>/tmp/$NAME-nginx.log; then
+  if ! nginx -t 2>"$TMP/nginx.log"; then
     rm -f "$SITE" ${LINK:+"$LINK"}
-    cat /tmp/$NAME-nginx.log
+    cat "$TMP/nginx.log"
     stop "az nginx nem fogadta el az új beállítást, ezért visszavontam. A többi oldalad változatlan."
   fi
   systemctl reload nginx

@@ -12,7 +12,7 @@ VERSION="$(git rev-parse --short HEAD)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-git archive HEAD package.json package-lock.json index.html vite.config.js public src server | tar -x -C "$TMP"
+git archive HEAD package.json package-lock.json index.html vite.config.js public src server deploy/nginx-csere.js | tar -x -C "$TMP"
 cd "$TMP"
 npm ci --include=dev --no-fund --no-audit
 npm run build
