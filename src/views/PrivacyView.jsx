@@ -59,7 +59,7 @@ export default function PrivacyView() {
         <p>Panaszt a Nemzeti Adatvédelmi és Információszabadság Hatóságnál (<a className="text-lilac underline" href="https://www.naih.hu" rel="noreferrer">naih.hu</a>) tehetsz, és bírósághoz is fordulhatsz.</p>
       </Part>
       <Part title="Süti">
-        <p>Egyetlen süti van, amely belépve tart. Automatikus döntés vagy profilalkotás nincs.</p>
+        <p>Egyetlen süti van, amely belépve tart. Rólad nem születik automatikus döntés. A pulzuszónákat az app egy képlettel számolja, ez csak tájékoztató becslés.</p>
       </Part>
     </main>
   )
