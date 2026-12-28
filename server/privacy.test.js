@@ -170,6 +170,34 @@ test('deleting a coach keeps the diaries, without the name', async () => {
   assert.equal((await join(admin, 'trainer', 'edzo.elmegy')).status, 201);
 });
 
+test('after a change of coach the earlier one keeps the workout, not the diary', async () => {
+  const before = await join(admin, 'trainer', 'elozo.edzo');
+  const next = await join(admin, 'trainer', 'uj.edzo');
+  const client = await busyClient(before, 'edzot.valt');
+  const stays = await join(before, 'client', 'marad');
+  const range = `/api/workouts?from=${TODAY}&to=${TODAY}`;
+  const own = async (coach) => (await coach('GET', range)).body.workouts;
+  const [workout] = await own(before);
+  await admin('PATCH', `/api/users/${client.id}`, { trainerId: next.id });
+
+  const [seen] = await own(before);
+  assert.deepEqual([seen.title, seen.assignments], [workout.title, []]);
+  assert.equal((await before('PUT', `/api/workouts/${workout.id}/reply/${client.logId}`, { reply: 'x' })).status, 404);
+  assert.equal((await before('GET', `/api/clients/${client.id}/history?today=${TODAY}`)).status, 404);
+  const body = { date: TODAY, title: 'Átírva', notes: 'Terv' };
+  assert.equal((await before('PUT', `/api/workouts/${workout.id}`, { ...body, clientIds: [client.id] })).status, 403);
+  const edited = await before('PUT', `/api/workouts/${workout.id}`, { ...body, clientIds: [stays.id] });
+  assert.deepEqual(edited.body.workout.assignments.map((a) => a.clientId), [stays.id]);
+  assert.equal((await before('DELETE', `/api/workouts/${workout.id}`)).status, 409);
+
+  const [{ log, checkin }] = await today(client);
+  assert.deepEqual([log.clientNote, log.hrAvg, log.reply, checkin.sleep], ['fáj a térdem', 140, 'Pihentesd', 3]);
+  assert.deepEqual(await own(next), []);
+  assert.equal((await admin('GET', range)).body.workouts.find((w) => w.id === workout.id).assignments.length, 2);
+  await admin('PATCH', `/api/users/${client.id}`, { trainerId: before.id });
+  assert.equal((await own(before))[0].assignments.length, 2);
+});
+
 test('the daily backup is a full copy and removes old ones', async () => {
   const folder = `${dir}/mentesek`;
   fs.mkdirSync(folder);

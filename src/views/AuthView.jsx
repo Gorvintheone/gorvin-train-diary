@@ -37,8 +37,7 @@ export default function AuthView({ onSignedIn }) {
 
   return (
     <div className="grid min-h-svh lg:grid-cols-[1.35fr_1fr]">
-      <div className="flex flex-col justify-between gap-10 overflow-hidden bg-violet p-6 text-ink md:p-10">
-        <p className="max-w-[26ch] text-lg leading-snug font-semibold lg:text-2xl">Kréta helyett: az edzésed ott van a telefonodon.</p>
+      <div className="flex flex-col justify-end overflow-hidden bg-violet p-6 text-ink md:p-10">
         <p aria-hidden="true" className="wordmark -ml-[0.05em] text-[clamp(4rem,19vw,8rem)] lg:text-[13.2vw]">
           {brand.wordmark.map((line) => <span key={line} className="block">{line}</span>)}
         </p>

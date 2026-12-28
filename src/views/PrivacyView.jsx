@@ -40,7 +40,7 @@ export default function PrivacyView() {
         </ul>
       </Part>
       <Part title="Ki látja?">
-        <p>Te, az edződ és az app főadminja. A kommentedet, a pulzusodat és azt, hogy hogy vagy, más kliens nem látja. Ha edzőt váltasz, a korábbi edződ a saját maga által írt edzéseidet és az azokhoz írt naplódat továbbra is látja.</p>
+        <p>Te, az edződ és az app főadminja. A kommentedet, a pulzusodat és azt, hogy hogy vagy, más kliens nem látja. Ha edzőt váltasz, a korábbi edződ a naplódat többé nem látja.</p>
         <p>A terem kijelzőjén az aznapi edzés mellett ott lehet a neved, és hogy kész vagy-e vele.</p>
         <p>Az adatokat itt tároljuk: <Fact>{legal.hosting}</Fact>. Nem adjuk el, és reklámra nem használjuk.</p>
       </Part>

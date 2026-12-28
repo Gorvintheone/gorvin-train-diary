@@ -513,14 +513,17 @@ export function createApp(db, { production = false, distDir } = {}) {
 
   // ---------- Workouts, as the coach sees them ----------
 
-  async function listWorkouts(where, args) {
+  // Once a client has moved on, the earlier coach keeps the workout's text but not the diary
+  const mayRead = (user, row) => user.role === 'admin' || row.client_trainer_id === user.id;
+
+  async function listWorkouts(viewer, where, args) {
     const workouts = await db.all(
       `SELECT w.*, t.name AS trainer_name FROM workouts w JOIN users t ON t.id = w.trainer_id
        WHERE ${where} ORDER BY w.date, w.id`,
       args,
     );
     const assignments = await db.all(
-      `SELECT a.*, c.name AS client_name, r.name AS reply_by_name, h.sleep, h.energy, h.soreness
+      `SELECT a.*, c.name AS client_name, c.trainer_id AS client_trainer_id, r.name AS reply_by_name, h.sleep, h.energy, h.soreness
        FROM assignments a
        JOIN users c ON c.id = a.client_id JOIN workouts w ON w.id = a.workout_id
        LEFT JOIN users r ON r.id = a.coach_reply_by
@@ -528,7 +531,7 @@ export function createApp(db, { production = false, distDir } = {}) {
        WHERE ${where} ORDER BY c.name COLLATE NOCASE`,
       args,
     );
-    const byWorkout = Map.groupBy(assignments, (row) => row.workout_id);
+    const byWorkout = Map.groupBy(assignments.filter((row) => mayRead(viewer, row)), (row) => row.workout_id);
     return workouts.map((row) => ({
       ...publicWorkout(row),
       assignments: (byWorkout.get(row.id) ?? []).map((a) => ({
@@ -556,7 +559,7 @@ export function createApp(db, { production = false, distDir } = {}) {
     const { body = {} } = req;
     const clientIds = v.ids(body.clientIds ?? []);
     const mine = await ownClients(req.user);
-    // A client who has since moved to another coach may stay on an existing workout
+    // A client who has been locked out since may stay on an existing workout
     const allowed = new Set([...mine.map((row) => row.id), ...alreadyAssigned]);
     if (!clientIds.every((id) => allowed.has(id))) fail(403, 'Csak a saját klienseidnek oszthatsz ki edzést.');
     return {
@@ -571,6 +574,7 @@ export function createApp(db, { production = false, distDir } = {}) {
     const range = [v.date(req.query.from), v.date(req.query.to)];
     const admin = req.user.role === 'admin';
     const workouts = await listWorkouts(
+      req.user,
       `w.date BETWEEN ? AND ? ${admin ? '' : 'AND w.trainer_id = ?'}`,
       admin ? range : [...range, req.user.id],
     );
@@ -594,12 +598,16 @@ export function createApp(db, { production = false, distDir } = {}) {
     } finally {
       tx.close();
     }
-    res.status(201).json({ workout: (await listWorkouts('w.id = ?', [id]))[0] });
+    res.status(201).json({ workout: (await listWorkouts(req.user, 'w.id = ?', [id]))[0] });
   });
 
   api.put('/workouts/:id', coach, async (req, res) => {
     const workout = await ownWorkout(req);
-    const existing = await db.all('SELECT * FROM assignments WHERE workout_id = ?', [workout.id]);
+    // Those the coach can't see any more are neither taken off nor reported
+    const existing = (await db.all(
+      'SELECT a.*, c.trainer_id AS client_trainer_id FROM assignments a JOIN users c ON c.id = a.client_id WHERE a.workout_id = ?',
+      [workout.id],
+    )).filter((row) => mayRead(req.user, row));
     const data = await readWorkoutBody(req, existing.map((row) => row.client_id));
     const removed = existing.filter((row) => !data.clientIds.includes(row.client_id));
     if (removed.some(isLogged)) {
@@ -619,7 +627,7 @@ export function createApp(db, { production = false, distDir } = {}) {
         args: [workout.id, clientId],
       })),
     ]);
-    res.json({ workout: (await listWorkouts('w.id = ?', [workout.id]))[0] });
+    res.json({ workout: (await listWorkouts(req.user, 'w.id = ?', [workout.id]))[0] });
   });
 
   api.delete('/workouts/:id', coach, async (req, res) => {
@@ -642,8 +650,11 @@ export function createApp(db, { production = false, distDir } = {}) {
 
   api.put('/workouts/:id/reply/:assignmentId', coach, async (req, res) => {
     const workout = await ownWorkout(req);
-    const row = await db.get('SELECT * FROM assignments WHERE id = ? AND workout_id = ?', [req.params.assignmentId, workout.id]);
-    if (!row) fail(404, 'Nincs ilyen napló.');
+    const row = await db.get(
+      'SELECT a.*, c.trainer_id AS client_trainer_id FROM assignments a JOIN users c ON c.id = a.client_id WHERE a.id = ? AND a.workout_id = ?',
+      [req.params.assignmentId, workout.id],
+    );
+    if (!row || !mayRead(req.user, row)) fail(404, 'Nincs ilyen napló.');
     if (!isLogged(row)) fail(409, 'Válaszolni akkor lehet, ha a kliens már írt a naplójába.');
     const reply = v.text(req.body?.reply, 'Válasz', { max: 1000 });
     await db.run('UPDATE assignments SET coach_reply = ?, coach_reply_by = ?, reply_seen = ? WHERE id = ?', [
@@ -652,7 +663,7 @@ export function createApp(db, { production = false, distDir } = {}) {
       reply ? 0 : 1,
       row.id,
     ]);
-    res.json({ workout: (await listWorkouts('w.id = ?', [workout.id]))[0] });
+    res.json({ workout: (await listWorkouts(req.user, 'w.id = ?', [workout.id]))[0] });
   });
 
   const addWeek = (date, days) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);

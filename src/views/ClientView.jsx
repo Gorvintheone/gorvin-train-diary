@@ -58,7 +58,7 @@ function WorkoutLog({ workout, onSaved, onReplySeen, unsaved, healthConsent }) {
       <form className="space-y-6 self-start rounded-md bg-panel p-5" onSubmit={(e) => { e.preventDefault(); save('done') }}>
         <h3 className="text-xl">Hogy ment?</h3>
         <ReplyText entry={log} />
-        <Field label="Komment" hint={healthConsent ? 'Az edződ és a főadmin látja, a többiek nem.' : 'Az edződ és a főadmin látja, a többiek nem. Az egészségedről ide ne írj, mert ahhoz nem járultál hozzá.'}><textarea className="field" rows={6} maxLength={2000} placeholder="Milyen volt, mekkora súllyal ment" value={form.clientNote} onChange={(e) => patch({ clientNote: e.target.value })} /></Field>
+        <Field label="Komment" hint={healthConsent ? 'Az edződ és a főadmin látja, a többiek nem.' : 'Az edződ és a főadmin látja, a többiek nem. Ide ne írj az egészségedről, például fájdalomról vagy sérülésről.'}><textarea className="field" rows={6} maxLength={2000} placeholder="Milyen volt, mekkora súllyal ment" value={form.clientNote} onChange={(e) => patch({ clientNote: e.target.value })} /></Field>
         <div>
           <div className="grid grid-cols-3 gap-2">
             {[['durationMin', 'Perc', 1, 600], ['hrAvg', 'Átlagpulzus', 30, 250], ['hrMax', 'Max pulzus', 30, 250]].filter(([key]) => healthConsent || key === 'durationMin').map(([key, label, min, max]) => (
