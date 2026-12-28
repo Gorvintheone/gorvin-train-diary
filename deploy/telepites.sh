@@ -8,9 +8,8 @@
 set -euo pipefail
 
 DOMAIN="${1:-}"
-BRANCH="${BRANCH:-web-app}"
 PORT="${PORT:-3917}"
-REPO="https://github.com/Gorvintheone/gorvin-train-diary.git"
+PACKAGE="https://codeload.github.com/Gorvintheone/gorvin-train-diary/tar.gz/refs/heads/kiadas"
 NAME="gorvin-train-diary"
 BASE="/opt/$NAME"
 DATA="/var/lib/$NAME"
@@ -24,7 +23,7 @@ stop() { printf '\n\033[1;31mMegálltam: %s\033[0m\n' "$*" >&2; exit 1; }
 say "1/6 Ellenőrzöm a szervert"
 [[ "$DOMAIN" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || stop "add meg a címet, például: bash telepites.sh edzes.gorvinws.com"
 [[ $EUID -eq 0 ]] || stop "root felhasználóként kell futtatni."
-for tool in git curl tar xz systemctl nginx; do
+for tool in curl tar gzip systemctl nginx; do
   command -v "$tool" >/dev/null || stop "hiányzik ez a program: $tool"
 done
 systemctl is-active --quiet nginx || stop "az nginx nem fut ezen a szerveren."
@@ -53,29 +52,42 @@ case "$(uname -m)" in
   *) stop "ismeretlen processzor: $(uname -m)" ;;
 esac
 
+MEM_MB="$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)"
+SWAP_MB="$(awk '/^SwapFree:/ {print int($2 / 1024)}' /proc/meminfo)"
+DISK_MB="$(df -Pm /opt | awk 'NR == 2 {print $4}')"
+echo "Szabad memória: $MEM_MB MB, swap: $SWAP_MB MB, szabad hely: $DISK_MB MB"
+((DISK_MB >= 500)) || stop "kevés a szabad hely, legalább 500 MB kell."
+((MEM_MB + SWAP_MB >= 200)) || stop "kevés a szabad memória, legalább 200 MB kell. Küldd el ezt az üzenetet, és megnézzük, mi foglalja."
+
 # ---------- 2. Saját Node, a rendszerétől külön ----------
 say "2/6 Node.js, csak ennek az appnak"
 mkdir -p "$BASE"
+TMP="$(mktemp -d -p "$BASE")"; trap 'rm -rf "$TMP"' EXIT
 if [[ ! -x "$BASE/node/bin/node" ]]; then
-  TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
   DIST="https://nodejs.org/dist/latest-v22.x"
   curl -fsSL "$DIST/SHASUMS256.txt" -o "$TMP/sums"
-  FILE="$(awk '{print $2}' "$TMP/sums" | grep -E "^node-v[0-9.]+-linux-$ARCH\.tar\.xz$")"
+  FILE="$(awk '{print $2}' "$TMP/sums" | grep -E "^node-v[0-9.]+-linux-$ARCH\.tar\.gz$")"
   curl -fsSL "$DIST/$FILE" -o "$TMP/$FILE"
   (cd "$TMP" && grep " $FILE\$" sums | sha256sum -c - >/dev/null) || stop "a letöltött Node.js sérült."
+  # gzip, mert az xz kicsomagolása sok memóriát kér; az npm nem kell
   mkdir "$TMP/node"
-  tar -xJf "$TMP/$FILE" -C "$TMP/node" --strip-components=1
+  tar -xzf "$TMP/$FILE" -C "$TMP/node" --strip-components=1 "${FILE%.tar.gz}/bin/node" "${FILE%.tar.gz}/LICENSE"
+  rm "$TMP/$FILE"
   "$TMP/node/bin/node" -v >/dev/null || stop "a Node.js 22 nem fut ezen a rendszeren, túl régi lehet."
   mv "$TMP/node" "$BASE/node"
 fi
-export PATH="$BASE/node/bin:$PATH"
-node -v
+"$BASE/node/bin/node" -v
 
-# ---------- 3. Az app letöltése és összeállítása egy új mappába ----------
-say "3/6 Az app letöltése és összeállítása"
+# ---------- 3. A kész csomag letöltése egy új mappába ----------
+say "3/6 Az app letöltése"
 NEW="$BASE/app-$(date +%Y%m%d-%H%M%S)"
-git clone -q --depth 1 --branch "$BRANCH" "$REPO" "$NEW"
-(cd "$NEW" && npm ci --include=dev --no-fund --no-audit && npm run build && npm prune --omit=dev --no-fund --no-audit)
+curl -fsSL "$PACKAGE" -o "$TMP/app.tar.gz"
+mkdir "$TMP/app"
+tar -xzf "$TMP/app.tar.gz" -C "$TMP/app" --strip-components=1 --no-same-owner
+[[ -s "$TMP/app/VERSION" && -s "$TMP/app/dist/index.html" ]] || stop "a letöltött csomag hiányos."
+echo "Változat: $(cat "$TMP/app/VERSION")"
+chmod 755 "$TMP/app"
+mv "$TMP/app" "$NEW"
 
 # ---------- 4. Beállítások és szolgáltatás ----------
 say "4/6 Beállítások"
@@ -112,7 +124,7 @@ After=network.target
 User=$NAME
 WorkingDirectory=$BASE/app
 EnvironmentFile=$ENV_FILE
-ExecStart=$BASE/node/bin/node server/index.js
+ExecStart=$BASE/node/bin/node --max-old-space-size=128 server/index.js
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true

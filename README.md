@@ -31,7 +31,9 @@ curl -fsSL https://raw.githubusercontent.com/Gorvintheone/gorvin-train-diary/web
 bash telepites.sh edzes.gorvinws.com
 ```
 
-A telepítő saját Node.js-t, szolgáltatást és nginx beállítást hoz létre, a többi oldalhoz nem nyúl. Újra futtatva frissít, előtte menti az adatbázist, és ha az új változat nem indul el, visszateszi az előzőt.
+A telepítő saját Node.js-t, szolgáltatást és nginx beállítást hoz létre, a többi oldalhoz nem nyúl. A kész csomagot a `kiadas` ágról tölti le, így kevés memóriával is elfut. Újra futtatva frissít, előtte menti az adatbázist, és ha az új változat nem indul el, visszateszi az előzőt.
+
+Új változat kiadása a szerver számára, commit után: `bash deploy/kiadas.sh`
 
 - Adatok: `/var/lib/gorvin-train-diary` (a `mentesek` mappában a frissítések előtti mentések)
 - Napló: `journalctl -u gorvin-train-diary -n 50`
