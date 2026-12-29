@@ -117,6 +117,22 @@ const SCHEMA = [
     text TEXT NOT NULL,
     at INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS mail (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    email TEXT NOT NULL,
+    confirm_hash TEXT NOT NULL,
+    asked_at INTEGER NOT NULL,
+    confirmed_at INTEGER, -- until then nothing else is sent there
+    unsubscribe TEXT NOT NULL UNIQUE,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    ungrouped TEXT NOT NULL DEFAULT 'missed', -- for a coach: about the clients in no group
+    last_day TEXT NOT NULL DEFAULT ''
+  )`,
+  // How many went out in a month, to stay within what the mail provider sends for free
+  `CREATE TABLE IF NOT EXISTS mail_count (
+    month TEXT PRIMARY KEY,
+    sent INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS consents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id),
@@ -142,6 +158,11 @@ const ADDED_COLUMNS = {
     coach_reply: `TEXT NOT NULL DEFAULT ''`,
     coach_reply_by: 'INTEGER REFERENCES users(id)',
     reply_seen: 'INTEGER NOT NULL DEFAULT 1',
+    mail_new: 'INTEGER NOT NULL DEFAULT 0', // to be told in the next evening letter
+    mail_reply: 'INTEGER NOT NULL DEFAULT 0',
+  },
+  groups: {
+    mail: `TEXT NOT NULL DEFAULT 'missed'`, // when the coach's evening letter covers it: daily, missed, off
   },
 };
 

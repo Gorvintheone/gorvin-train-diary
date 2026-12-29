@@ -5,6 +5,7 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import legal from './legal.json' with { type: 'json' };
 import { competitionRoutes, deleteCompetitionComments, deleteCompetitions, listCompetitions } from './competitions.js';
+import { createPostman, deleteMail, mailRoutes, publicMailRoutes } from './mail.js';
 import { overviewRoutes } from './overview.js';
 import { badges, fold, groupRecords, streaks } from './progress.js';
 import { deleteProfile, profileRoutes, profileStore, stopSharing, withdrawHealthProfile } from './profile.js';
@@ -99,9 +100,10 @@ const publicWorkout = (row) => ({
   notes: row.notes,
 });
 
-export function createApp(db, { production = false, distDir } = {}) {
+export function createApp(db, { production = false, distDir, postman = createPostman(db) } = {}) {
   const app = express();
   const loginByUser = createLimiter(8, 15 * 60 * 1000);
+  const confirmations = createLimiter(5, DAY);
   const attemptsByIp = createLimiter(60, 15 * 60 * 1000);
 
   app.disable('x-powered-by');
@@ -260,6 +262,8 @@ export function createApp(db, { production = false, distDir } = {}) {
     res.status(201).json({ user: publicUser(await db.get('SELECT * FROM users WHERE id = ?', [userId])) });
   });
 
+  publicMailRoutes(api, { postman });
+
   // ---------- Everything below needs a signed-in user ----------
 
   api.use(async (req, res, next) => {
@@ -288,6 +292,7 @@ export function createApp(db, { production = false, distDir } = {}) {
   profileRoutes(api, { db, only, requireHealthConsent, publicUser });
   competitionRoutes(api, { db, only });
   overviewRoutes(api, { db, coach });
+  mailRoutes(api, { db, postman, limiter: confirmations });
 
   api.get('/me', async (req, res) => {
     const trainer =
@@ -299,6 +304,7 @@ export function createApp(db, { production = false, distDir } = {}) {
         needsTerms: needsTerms(req.user),
         noticeChanged: req.user.role !== 'admin' && req.user.notice_seen !== legal.version,
         healthConsent: req.user.health_consent === 1,
+        mailAvailable: postman.on,
       },
     });
   });
@@ -350,6 +356,7 @@ export function createApp(db, { production = false, distDir } = {}) {
         szerep: req.user.role,
         edzo: trainer?.name ?? null,
         regisztralt: isoTime(req.user.created_at),
+        email: (await db.get('SELECT email FROM mail WHERE user_id = ?', [id]))?.email ?? null,
       },
       hozzajarulasok: consents.map((row) => ({ mi: row.kind, megadva: Boolean(row.granted), szovegvaltozat: row.version, mikor: isoTime(row.at) })),
       naplo: log.map((row) => ({
@@ -391,6 +398,7 @@ export function createApp(db, { production = false, distDir } = {}) {
 
   const deleteLogin = (id) => [
     ...deleteProfile(id),
+    deleteMail(id),
     { sql: 'DELETE FROM consents WHERE user_id = ?', args: [id] },
     { sql: 'DELETE FROM sessions WHERE user_id = ?', args: [id] },
   ];
@@ -642,7 +650,7 @@ export function createApp(db, { production = false, distDir } = {}) {
       });
       id = Number(inserted.lastInsertRowid);
       for (const clientId of data.clientIds) {
-        await tx.execute({ sql: 'INSERT INTO assignments (workout_id, client_id) VALUES (?, ?)', args: [id, clientId] });
+        await tx.execute({ sql: 'INSERT INTO assignments (workout_id, client_id, mail_new) VALUES (?, ?, 1)', args: [id, clientId] });
       }
       await tx.commit();
     } finally {
@@ -673,7 +681,7 @@ export function createApp(db, { production = false, distDir } = {}) {
         args: [workout.id, row.client_id],
       })),
       ...data.clientIds.map((clientId) => ({
-        sql: 'INSERT INTO assignments (workout_id, client_id) VALUES (?, ?) ON CONFLICT DO NOTHING',
+        sql: 'INSERT INTO assignments (workout_id, client_id, mail_new) VALUES (?, ?, 1) ON CONFLICT DO NOTHING',
         args: [workout.id, clientId],
       })),
     ]);
@@ -707,10 +715,11 @@ export function createApp(db, { production = false, distDir } = {}) {
     if (!row || !mayRead(req.user, row)) fail(404, 'Nincs ilyen napló.');
     if (!isLogged(row)) fail(409, 'Válaszolni akkor lehet, ha a kliens már írt a naplójába.');
     const reply = v.text(req.body?.reply, 'Válasz', { max: 1000 });
-    await db.run('UPDATE assignments SET coach_reply = ?, coach_reply_by = ?, reply_seen = ? WHERE id = ?', [
+    await db.run('UPDATE assignments SET coach_reply = ?, coach_reply_by = ?, reply_seen = ?, mail_reply = ? WHERE id = ?', [
       reply,
       reply ? req.user.id : null,
       reply ? 0 : 1,
+      Number(reply !== ''),
       row.id,
     ]);
     res.json({ workout: (await listWorkouts(req.user, 'w.id = ?', [workout.id]))[0] });
@@ -748,7 +757,7 @@ export function createApp(db, { production = false, distDir } = {}) {
         for (const { client_id: clientId } of rows) {
           if (!allowed.has(clientId)) continue;
           await tx.execute({
-            sql: 'INSERT INTO assignments (workout_id, client_id) VALUES (?, ?)',
+            sql: 'INSERT INTO assignments (workout_id, client_id, mail_new) VALUES (?, ?, 1)',
             args: [Number(inserted.lastInsertRowid), clientId],
           });
         }

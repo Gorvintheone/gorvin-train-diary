@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api } from '../lib/api'
+import legal from '../../server/legal.json'
 import { ErrorText, useAction } from '../ui'
 
 export const NO_TERMS = { adult: false, notice: false, health: false }
@@ -63,7 +64,7 @@ export function NoticeChanged({ onSeen }) {
   const { busy, error, run } = useAction()
   return (
     <div className="mb-8 rounded-md bg-panel px-5 py-4">
-      <p>Frissült az <a className="font-semibold text-lilac underline" href="#/adatkezeles">adatkezelési tájékoztató</a>: bekerültek a versenyek és az edzői áttekintő.</p>
+      <p>Frissült az <a className="font-semibold text-lilac underline" href="#/adatkezeles">adatkezelési tájékoztató</a>: {legal.change}.</p>
       <button className="link" disabled={busy} onClick={() => run(async () => { await api('POST', '/me/notice-seen'); await onSeen() })}>Rendben</button>
       <ErrorText>{error}</ErrorText>
     </div>

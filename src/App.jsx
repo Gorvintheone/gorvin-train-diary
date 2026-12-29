@@ -8,6 +8,7 @@ import ClientPage from './views/ClientPage'
 import ClientView from './views/ClientView'
 import CompetitionsView from './views/Competitions'
 import History from './views/History'
+import { ConfirmMail, Unsubscribe } from './views/MailLinks'
 import OverviewView from './views/OverviewView'
 import PeopleView from './views/PeopleView'
 import PrivacyView from './views/PrivacyView'
@@ -41,6 +42,9 @@ export default function App() {
   }, [])
 
   if (page === 'adatkezeles') return <PrivacyView />
+  const [, mailAction, token] = page.match(/^(email|leiratkozas)\/([\w-]+)$/) ?? []
+  if (mailAction === 'email') return <ConfirmMail key={token} token={token} />
+  if (mailAction === 'leiratkozas') return <Unsubscribe key={token} token={token} />
   if (user === undefined) {
     return (
       <div className="grid min-h-svh place-content-center gap-4 p-6 text-center text-dust">

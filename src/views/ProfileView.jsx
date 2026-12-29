@@ -3,15 +3,21 @@ import { estimateMaxHr } from '../../server/zones.js'
 import { api } from '../lib/api'
 import { fullDate, today } from '../lib/dates'
 import { squareJpeg } from '../lib/photo'
-import { ConfirmButton, ErrorText, Field, useAction, useLoad } from '../ui'
+import { ConfirmButton, ErrorText, Field, Switch, useAction, useLoad } from '../ui'
 import AccountView from './AccountView'
 import Avatar from './Avatar'
+import MailSettings from './MailSettings'
 import { CoachCard, COACH_LABELS, SEX, ZoneTable } from './ProfileParts'
 import { Chart } from './Records'
 
 const CLIENT_PAGES = [['profil', 'Személyes adatok'], ['profil/pulzus', 'Pulzuszónák'], ['profil/testsuly', 'Testsúly'], ['profil/edzom', 'Edzőm'], ['fiok', 'Fiók']]
 const COACH_PAGES = [['profil', 'Bemutatkozásom'], ['profil/elonezet', 'Így látnak'], ['fiok', 'Fiók']]
-export const profilePages = (user) => (user.role === 'client' ? CLIENT_PAGES : COACH_PAGES).map(([key]) => key)
+const MAIL_PAGE = ['profil/ertesites', 'E-mail']
+const pagesOf = (user) => {
+  const pages = user.role === 'client' ? CLIENT_PAGES : COACH_PAGES
+  return user.mailAvailable ? [...pages.slice(0, -1), MAIL_PAGE, pages.at(-1)] : pages
+}
+export const profilePages = (user) => pagesOf(user).map(([key]) => key)
 
 const NO_HEALTH = 'Ide ne írj az egészségedről, például fájdalomról vagy sérülésről.'
 
@@ -69,12 +75,7 @@ function Sharing({ shared, coachName, onSaved }) {
   const { busy, error, run } = useAction()
   return (
     <div className="mb-10 rounded-md bg-panel p-5">
-      <label className="flex items-center justify-between gap-6">
-        <span className="text-lg font-bold">Az edzőm láthatja</span>
-        <input type="checkbox" role="switch" className="peer sr-only" checked={shared} disabled={busy}
-          onChange={(event) => { const next = event.target.checked; run(async () => { await api('PUT', '/me/profile', { shared: next }); await onSaved() }) }} />
-        <span aria-hidden="true" className="flex h-8 w-14 shrink-0 rounded-full border border-line bg-ink p-1 transition-colors peer-checked:justify-end peer-checked:border-violet peer-checked:bg-violet peer-focus-visible:outline-2 peer-focus-visible:outline-lilac"><span className="size-5.5 rounded-full bg-chalk" /></span>
-      </label>
+      <Switch label="Az edzőm láthatja" checked={shared} disabled={busy} onChange={(next) => run(async () => { await api('PUT', '/me/profile', { shared: next }); await onSaved() })} />
       <p className="mt-2 text-sm text-dust">
         {shared
           ? `${coachName ?? 'Az edződ'} most látja a képedet, a személyes adataidat, a pulzuszónáidat és a testsúlyodat. Ha edzőt váltasz, ez magától kikapcsol.`
@@ -170,12 +171,13 @@ const CoachIntro = ({ profile, onSaved }) => (
 export default function ProfileView({ user, page, onChanged, onSignedOut }) {
   const { data, error, reload } = useLoad(useCallback(() => api('GET', '/me/profile'), []))
   const client = user.role === 'client'
-  const pages = client ? CLIENT_PAGES : COACH_PAGES
+  const pages = pagesOf(user)
   const title = pages.find(([key]) => key === page)[1]
   const health = page === 'profil/pulzus' || page === 'profil/testsuly'
 
   const content = () => {
     if (page === 'fiok') return <AccountView user={user} onChanged={() => Promise.all([onChanged(), reload()])} onSignedOut={onSignedOut} />
+    if (page === 'profil/ertesites') return <MailSettings client={client} />
     if (!data) return <p className="text-dust">{error || 'Betöltés…'}</p>
     const props = { user, profile: data.profile, onSaved: reload }
     if (!client) {

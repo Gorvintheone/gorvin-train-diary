@@ -36,6 +36,7 @@ A telepítő saját Node.js-t, szolgáltatást és nginx beállítást hoz létr
 
 Új változat feltétele a saját gépről, commit után: `npm run deploy`. Helyben építi össze az appot, feltölti a `kiadas` ágra, majd elindítja a szerveren a frissítést.
 
+- E-mail: `bash telepites.sh gorvinws.com --email` írja be a Scaleway-kulcsokat, próbalevéllel. Az app csak akkor küld levelet, ha a `server/legal.json` `mail` mezője is `true`, mert a tájékoztató szövege is ettől függ
 - Adatok: `/var/lib/gorvin-train-diary` (a `mentesek` mappában a napi és a frissítések előtti mentések, 30 napig)
 - Napló: `journalctl -u gorvin-train-diary -n 50`
 

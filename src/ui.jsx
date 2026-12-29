@@ -59,6 +59,17 @@ export function useAction() {
   return { busy, error, setError, run }
 }
 
+/** A setting that takes effect at once. */
+export function Switch({ label, checked, disabled, onChange }) {
+  return (
+    <label className="flex items-center justify-between gap-6">
+      <span className="text-lg font-bold">{label}</span>
+      <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+      <span aria-hidden="true" className="flex h-8 w-14 shrink-0 rounded-full border border-line bg-ink p-1 transition-colors peer-checked:justify-end peer-checked:border-violet peer-checked:bg-violet peer-focus-visible:outline-2 peer-focus-visible:outline-lilac"><span className="size-5.5 rounded-full bg-chalk" /></span>
+    </label>
+  )
+}
+
 /** First press asks, second press acts. */
 export function ConfirmButton({ children, question, onConfirm, disabled }) {
   const [asking, setAsking] = useState(false)

@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createApp } from './app.js';
 import { ensureAdmin, openDb } from './db.js';
+import legal from './legal.json' with { type: 'json' };
+import { createPostman } from './mail.js';
+import { createMailer } from './mailer.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const production = process.env.NODE_ENV === 'production';
@@ -20,7 +23,15 @@ try {
     password: process.env.ADMIN_PASSWORD,
     name: process.env.ADMIN_NAME || undefined,
   });
-  createApp(db, { production, distDir: path.join(root, 'dist') }).listen(port, process.env.HOST || undefined, () => {
+  const postman = createPostman(db, legal.mail ? createMailer(process.env) : null);
+  let busy = false; // a slow round must not overlap the next one, or a letter could go out twice
+  setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    await postman.round().catch((error) => console.error('Az esti levelek köre nem sikerült:', error));
+    busy = false;
+  }, 60 * 1000);
+  createApp(db, { production, distDir: path.join(root, 'dist'), postman }).listen(port, process.env.HOST || undefined, () => {
     console.log(`Gorvin Train Diary: http://localhost:${port}`);
   });
 } catch (error) {

@@ -4,5 +4,7 @@
   "operator": "Harmat Bence",
   "email": "bencee0211@gmail.com",
   "hosting": "a DigitalOcean LLC (Egyesült Államok) frankfurti, németországi szerverén",
-  "serverLogDays": 14
+  "serverLogDays": 14,
+  "change": "bekerültek a versenyek és az edzői áttekintő",
+  "mail": false
 }
