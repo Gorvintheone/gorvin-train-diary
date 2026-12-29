@@ -66,9 +66,8 @@ function Share({ summary, title, period }) {
   useEffect(() => {
     if (!open) return
     drawShareImage(canvas.current, {
-      title,
-      period,
-      count: String(summary.count),
+      caption: `${title}, ${period}`,
+      count: summary.count,
       figures: figuresOf(summary),
       kinds: shareKinds(summary.kinds),
     })
