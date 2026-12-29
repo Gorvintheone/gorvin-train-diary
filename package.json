@@ -1,0 +1,31 @@
+{
+  "name": "gorvin-train-diary",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently \"node --watch --env-file-if-exists=.env server/index.js\" \"vite --host\"",
+    "build": "vite build",
+    "deploy": "bash deploy/feltoltes.sh",
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "test": "node --test \"{server,deploy}/*.test.js\""
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^6.0.1",
+    "@libsql/client": "^0.18.0",
+    "bcryptjs": "^3.0.3",
+    "express": "^5.2.1",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.1.0",
+    "concurrently": "^10.0.5",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.2.2"
+  },
+  "engines": {
+    "node": ">=22.9"
+  }
+}
