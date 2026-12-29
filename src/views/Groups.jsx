@@ -17,7 +17,7 @@ function GroupForm({ group, clients, onSaved, onCancel }) {
   }
   return (
     <form onSubmit={submit} className="space-y-4 rounded-md bg-panel p-5">
-      <Field label="Csoport neve" hint="Ne írj bele egészségi adatot, például sérülést."><input className="field" autoFocus required maxLength={40} placeholder="Pl. Reggeli csoport" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      <Field label="Csoport neve"><input className="field" autoFocus required maxLength={40} placeholder="Pl. Reggeli csoport" value={name} onChange={(e) => setName(e.target.value)} /></Field>
       <fieldset>
         <legend className="label">Kik vannak benne?</legend>
         <ul className="grid gap-x-6 sm:grid-cols-2">

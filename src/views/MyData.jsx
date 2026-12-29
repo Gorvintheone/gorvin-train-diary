@@ -29,10 +29,10 @@ function HealthConsent({ granted, onChanged }) {
         </>
       ) : (
         <div className="space-y-4 rounded-md bg-panel p-5">
-          <p>A pulzusaid, a testsúlyod, a magasságod és a „Hogy vagy ma?” válaszaid törlődnek, és nem hozhatók vissza. A napló többi része marad.</p>
+          <p>A pulzusaid, a testsúlyod, a magasságod, az edzéseid nehézsége és a „Hogy vagy ma?” válaszaid törlődnek, és nem hozhatók vissza. A napló többi része marad.</p>
           <label className="flex items-start gap-3">
             <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={deleteComments} onChange={(e) => setDeleteComments(e.target.checked)} />
-            Töröljük az összes kommentedet és a célodat is, az edződ válaszaival együtt. Akkor kell, ha írtál bennük az egészségedről.
+            Töröljük az összes kommentedet, a saját edzéseid megjegyzéseit és a célodat is, az edződ válaszaival együtt. Akkor kell, ha írtál bennük az egészségedről.
           </label>
           <div className="flex flex-wrap items-center gap-5">
             <button className="btn" disabled={busy} onClick={() => send({ granted: false, deleteComments })}>Visszavonom és törlöm</button>
@@ -53,7 +53,7 @@ function DeleteAccount({ client, onDeleted }) {
     <form className="space-y-4 rounded-md bg-panel p-5" onSubmit={(e) => { e.preventDefault(); run(async () => { await api('DELETE', '/me', { password }); onDeleted() }) }}>
       <h3 className="text-lg">Fiók törlése</h3>
       <p>{client
-        ? 'A teljes naplód, a profilod, a kommentjeid, a csúcsaid, a versenyeid és a belépésed törlődik. Nem hozható vissza, ezért előtte töltsd le az adataidat.'
+        ? 'A teljes naplód, a saját edzéseid, a profilod, a kommentjeid, a csúcsaid, a versenyeid és a belépésed törlődik. Nem hozható vissza, ezért előtte töltsd le az adataidat.'
         : 'A belépésed, a neved, a profilod és a csoportjaid törlődnek, és nem hozhatók vissza. A klienseid naplója megmarad, a neved nélkül, és ők a főadminhoz kerülnek.'}</p>
       <Field label="A jelszavad"><input className="field" type="password" required autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
       <ErrorText>{error}</ErrorText>

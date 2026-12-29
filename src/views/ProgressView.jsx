@@ -4,6 +4,7 @@ import { today } from '../lib/dates'
 import { isTime, parseValue, UNITS } from '../lib/records'
 import { ErrorText, Field, useAction, useLoad } from '../ui'
 import Records from './Records'
+import Report from './Report'
 
 function RecordForm({ records, onSaved }) {
   const empty = { name: '', value: '', unit: 'kg', lowerIsBetter: true, date: today() }
@@ -82,6 +83,7 @@ export default function ProgressView() {
           </p>
         ))}
       </div>
+      <section className="mb-14"><Report /></section>
       <section className="mb-14">
         <h2 className="mb-2 text-2xl">Egyéni csúcsok</h2>
         <p className="mb-4 text-dust">Írd be, ha új eredményed van. A mostani edződ és a főadmin is látja.</p>

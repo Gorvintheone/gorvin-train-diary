@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { KINDS } from '../../server/kinds.js'
 import { api } from '../lib/api'
 import { dayNumber, monthDay, today, weekday, weekdayShort, weekOf } from '../lib/dates'
 import { readTcx } from '../lib/tcx'
 import { ErrorText, Field, useAction, useLoad } from '../ui'
 import { CheckinForm } from './Checkin'
 import { CompetitionBanner } from './Competitions'
+import OwnWorkouts, { EffortField, KindPicker, KmField } from './OwnWorkouts'
 import { ReplyText } from './Reply'
 import { WeekNav } from './WeekView'
 
-function WorkoutLog({ workout, onSaved, onReplySeen, unsaved, healthConsent }) {
+function WorkoutLog({ workout, onSaved, onReplySeen, unsaved, user, onConsent }) {
+  const { healthConsent } = user
   const { log } = workout
   const [form, setForm] = useState({
     clientNote: log.clientNote,
     hrAvg: log.hrAvg ?? '',
     hrMax: log.hrMax ?? '',
     durationMin: log.durationMin ?? '',
+    effort: log.effort ?? '',
+    kind: log.kind,
+    km: log.km?.toLocaleString('hu', { useGrouping: false }) ?? '',
   })
   const [message, setMessage] = useState('')
   const { busy, error, setError, run } = useAction()
@@ -59,7 +65,10 @@ function WorkoutLog({ workout, onSaved, onReplySeen, unsaved, healthConsent }) {
       <form className="space-y-6 self-start rounded-md bg-panel p-5" onSubmit={(e) => { e.preventDefault(); save('done') }}>
         <h3 className="text-xl">Hogy ment?</h3>
         <ReplyText entry={log} />
+        <EffortField user={user} onConsent={onConsent} name={`effort-${log.id}`} value={form.effort} onChange={(effort) => patch({ effort })} />
         <Field label="Komment" hint={healthConsent ? 'Az edződ és a főadmin látja, a többiek nem.' : 'Az edződ és a főadmin látja, a többiek nem. Ide ne írj az egészségedről, például fájdalomról vagy sérülésről.'}><textarea className="field" rows={6} maxLength={2000} placeholder="Milyen volt, mekkora súllyal ment" value={form.clientNote} onChange={(e) => patch({ clientNote: e.target.value })} /></Field>
+        <KindPicker optional name={`kind-${log.id}`} value={form.kind} onChange={(kind) => patch({ kind })} />
+        {KINDS[form.kind]?.distance && <KmField value={form.km} onChange={(km) => patch({ km })} />}
         <div>
           <div className="grid grid-cols-3 gap-2">
             {[['durationMin', 'Perc', 1, 600], ['hrAvg', 'Átlagpulzus', 30, 250], ['hrMax', 'Max pulzus', 30, 250]].filter(([key]) => healthConsent || key === 'durationMin').map(([key, label, min, max]) => (
@@ -92,7 +101,8 @@ function WorkoutLog({ workout, onSaved, onReplySeen, unsaved, healthConsent }) {
   )
 }
 
-export default function ClientView({ healthConsent }) {
+export default function ClientView({ user, onConsent }) {
+  const { healthConsent } = user
   const [day, setDay] = useState(today)
   const days = weekOf(day)
   const [from, to] = [days[0], days[6]]
@@ -111,6 +121,7 @@ export default function ClientView({ healthConsent }) {
     return () => document.removeEventListener('visibilitychange', onReturn)
   }, [])
   const list = workouts.filter((w) => w.date === day)
+  const own = (data?.own ?? []).filter((entry) => entry.date === day)
   const replies = useLoad(useCallback(() => api('GET', '/my/replies'), []))
   const progress = useLoad(useCallback(() => api('GET', `/my/progress?today=${today()}`), []))
   const news = (replies.data?.replies ?? []).filter((reply) => reply.date !== day)
@@ -141,28 +152,31 @@ export default function ClientView({ healthConsent }) {
       </div>
       <div className="mb-10 grid grid-cols-7 border-y border-line">
         {days.map((d) => {
-          const own = workouts.filter((w) => w.date === d)
-          const allDone = own.length > 0 && own.every((w) => w.log.status === 'done')
-          const state = allDone ? 'kész' : own.length ? 'van edzés' : 'pihenőnap'
+          const planned = workouts.filter((w) => w.date === d)
+          const busy = planned.length > 0 || data?.own.some((entry) => entry.date === d)
+          const allDone = busy && planned.every((w) => w.log.status === 'done')
+          const state = allDone ? 'kész' : busy ? 'van edzés' : 'pihenőnap'
           return (
             <button key={d} onClick={() => pick(d)} aria-pressed={d === day} aria-label={`${weekday(d)}, ${monthDay(d)}, ${state}`}
-              className={`flex flex-col items-center gap-1 py-3 transition-colors ${d === day ? 'bg-violet text-white' : own.length ? 'hover:bg-raised' : 'text-dust hover:bg-raised'}`}>
+              className={`flex flex-col items-center gap-1 py-3 transition-colors ${d === day ? 'bg-violet text-white' : busy ? 'hover:bg-raised' : 'text-dust hover:bg-raised'}`}>
               <span className="text-sm font-semibold">{d === today() ? 'ma' : weekdayShort(d)}</span>
               <span className="figure text-3xl leading-none">{dayNumber(d)}</span>
-              <span aria-hidden="true" className={`h-4 text-xs leading-4 font-bold ${d === day ? '' : 'text-lilac'}`}>{allDone ? '✓' : own.length ? '●' : ''}</span>
+              <span aria-hidden="true" className={`h-4 text-xs leading-4 font-bold ${d === day ? '' : 'text-lilac'}`}>{allDone ? '✓' : busy ? '●' : ''}</span>
             </button>
           )
         })}
       </div>
       <ErrorText>{error}</ErrorText>
-      {data && list.length === 0 && (
+      {data && list.length === 0 && own.length === 0 && (
         <div>
           <h2 className="text-4xl md:text-5xl">Pihenőnap</h2>
           <p className="mt-3 text-dust">Erre a napra nem írt ki edzést az edződ.</p>
         </div>
       )}
       {asks && <CheckinForm checkin={list[0].checkin} date={day} onSaved={reload} />}
-      <div className="space-y-20">{list.map((workout) => <WorkoutLog key={workout.log.id} workout={workout} onSaved={() => Promise.all([reload(), progress.reload()])} onReplySeen={replies.reload} unsaved={unsaved} healthConsent={healthConsent} />)}</div>
+      <div className="space-y-20">{list.map((workout) => <WorkoutLog key={workout.log.id} workout={workout} onSaved={() => Promise.all([reload(), progress.reload()])} onReplySeen={replies.reload} unsaved={unsaved} user={user} onConsent={onConsent} />)}</div>
+      {data && <OwnWorkouts key={day} entries={own} date={day} open={list.some((w) => w.log.status !== 'done')} user={user} onConsent={onConsent}
+        onSaved={async (date) => { await Promise.all([reload(), progress.reload()]); if (date !== day) pick(date) }} />}
     </>
   )
 }

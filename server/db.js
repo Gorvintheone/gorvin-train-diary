@@ -117,22 +117,19 @@ const SCHEMA = [
     text TEXT NOT NULL,
     at INTEGER NOT NULL
   )`,
-  `CREATE TABLE IF NOT EXISTS mail (
-    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    email TEXT NOT NULL,
-    confirm_hash TEXT NOT NULL,
-    asked_at INTEGER NOT NULL,
-    confirmed_at INTEGER, -- until then nothing else is sent there
-    unsubscribe TEXT NOT NULL UNIQUE,
-    enabled INTEGER NOT NULL DEFAULT 1,
-    ungrouped TEXT NOT NULL DEFAULT 'missed', -- for a coach: about the clients in no group
-    last_day TEXT NOT NULL DEFAULT ''
+  // What the client did on their own, besides the coach's plan
+  `CREATE TABLE IF NOT EXISTS own_workouts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    trainer_id INTEGER REFERENCES users(id), -- the client's coach at the time; a later one can't read it
+    date TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    km REAL,
+    duration_min INTEGER,
+    effort INTEGER, -- how hard it was, 1 to 10
+    note TEXT NOT NULL DEFAULT ''
   )`,
-  // How many went out in a month, to stay within what the mail provider sends for free
-  `CREATE TABLE IF NOT EXISTS mail_count (
-    month TEXT PRIMARY KEY,
-    sent INTEGER NOT NULL
-  )`,
+  `CREATE INDEX IF NOT EXISTS own_workouts_by_client ON own_workouts(client_id, date)`,
   `CREATE TABLE IF NOT EXISTS consents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id),
@@ -150,19 +147,24 @@ const ADDED_COLUMNS = {
   users: {
     terms_version: `TEXT NOT NULL DEFAULT ''`,
     health_consent: 'INTEGER', // null until asked
+    effort_consent: 'INTEGER', // 1 once they accepted the health text that also names how hard a workout was
     notice_seen: `TEXT NOT NULL DEFAULT ''`, // the last version of the notice whose changes they were told about
     photo_at: 'INTEGER', // when the picture in `photos` last changed
+    notices_seen: `TEXT NOT NULL DEFAULT ''`, // the day of the last summary they opened
+    evening: 'INTEGER NOT NULL DEFAULT 1', // whether a coach wants the evening summary
+    evening_ungrouped: `TEXT NOT NULL DEFAULT 'daily'`, // the same as groups.evening, for the clients in no group
     deleted_at: 'INTEGER', // only coaches: the row stays, without a name, under the workouts they wrote
   },
   assignments: {
     coach_reply: `TEXT NOT NULL DEFAULT ''`,
     coach_reply_by: 'INTEGER REFERENCES users(id)',
     reply_seen: 'INTEGER NOT NULL DEFAULT 1',
-    mail_new: 'INTEGER NOT NULL DEFAULT 0', // to be told in the next evening letter
-    mail_reply: 'INTEGER NOT NULL DEFAULT 0',
+    kind: `TEXT NOT NULL DEFAULT ''`, // a key of KINDS, once the client has told
+    km: 'REAL',
+    effort: 'INTEGER', // how hard it was, 1 to 10
   },
   groups: {
-    mail: `TEXT NOT NULL DEFAULT 'missed'`, // when the coach's evening letter covers it: daily, missed, off
+    evening: `TEXT NOT NULL DEFAULT 'daily'`, // when it is in the coach's evening summary: daily, missed (only then), off
   },
 };
 

@@ -55,7 +55,7 @@ export default function ClientPage({ id, user }) {
           </section>
           <section>
             <h2 className="mb-1 text-2xl">Edzések</h2>
-            {user.role !== 'admin' && <p className="mb-4 text-sm text-dust">Azokat az edzéseket látod, amelyeket te írtál neki.</p>}
+            {user.role !== 'admin' && <p className="mb-4 text-sm text-dust">Azokat az edzéseket látod, amelyeket te írtál neki, és amelyeket ő vett fel, mióta te vagy az edzője.</p>}
             <History path={`/clients/${id}/history`} coach />
           </section>
         </>

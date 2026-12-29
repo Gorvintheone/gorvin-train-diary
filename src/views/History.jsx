@@ -3,15 +3,24 @@ import { api } from '../lib/api'
 import { fullDate, today } from '../lib/dates'
 import { ErrorText, useLoad } from '../ui'
 import { CheckinLine } from './Checkin'
+import { effortFacts, kindLabel, OwnEntry } from './OwnWorkouts'
 import { ReplyEditor, ReplyText } from './Reply'
 
 const PAGE = 30
 
 export const logFacts = (log) => [
-  log.durationMin && `${log.durationMin} perc`,
+  log.kind && kindLabel(log.kind),
+  ...effortFacts(log),
   log.hrAvg && `átlagpulzus ${log.hrAvg}${log.zone ? ` (${log.zone}. zóna)` : ''}`,
   log.hrMax && `max ${log.hrMax}`,
 ].filter(Boolean).join(' · ')
+
+const Own = ({ entry, coach }) => (
+  <li className="border-b border-line py-5">
+    <p className="mb-1 text-sm text-dust">{fullDate(entry.date)}, {coach ? 'saját edzése' : 'saját edzésed'}</p>
+    <OwnEntry entry={entry} />
+  </li>
+)
 
 function Entry({ workout, open, coach, onSaved }) {
   const { log } = workout
@@ -64,7 +73,7 @@ export default function History({ path, coach = false }) {
       {data?.total === 0 && <p className="text-dust">{query.q ? 'Erre nincs találat. Próbáld rövidebben.' : 'Még nincs edzés a naplóban.'}</p>}
       {data?.workouts.length > 0 && (
         <ul className="border-t border-line">
-          {data.workouts.map((workout) => <Entry key={`${workout.log.id} ${query.q}`} workout={workout} open={Boolean(query.q)} coach={coach} onSaved={reload} />)}
+          {data.workouts.map((workout) => workout.own ? <Own key={`own ${workout.id}`} entry={workout} coach={coach} /> : <Entry key={`${workout.log.id} ${query.q}`} workout={workout} open={Boolean(query.q)} coach={coach} onSaved={reload} />)}
         </ul>
       )}
       {data?.total > PAGE && (

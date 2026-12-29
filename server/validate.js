@@ -50,6 +50,13 @@ export function optionalInt(value, label, min, max) {
   return number;
 }
 
+export function optionalKm(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Math.round(Number(String(value).trim().replace(',', '.')) * 100) / 100;
+  if (!(number > 0 && number <= 1000)) fail(400, 'Táv: 0,01 és 1000 km közötti szám lehet.');
+  return number;
+}
+
 export function scale(value, label) {
   return optionalInt(value, label, 1, 5) ?? fail(400, `${label}: válassz egyet 1 és 5 között.`);
 }

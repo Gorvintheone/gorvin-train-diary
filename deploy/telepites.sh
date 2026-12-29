@@ -4,7 +4,6 @@
 #   bash telepites.sh edzes.gorvinws.com            új címre
 #   bash telepites.sh gorvinws.com --lecserel       egy meglévő oldal helyére
 #   bash telepites.sh gorvinws.com --vissza         a lecserélt oldal visszaállítása
-#   bash telepites.sh gorvinws.com --email          a levélküldő (Scaleway) kulcsainak beírása
 #
 # A többi oldalhoz és a szerver saját Node-jához nem nyúl. Lecserélésnél a régi
 # oldal fájljai a helyükön maradnak, az nginx beállításáról mentés készül.
@@ -49,7 +48,7 @@ serves_app() {
 say "1/6 Ellenőrzöm a szervert"
 [[ "$DOMAIN" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || stop "add meg a címet, például: bash telepites.sh edzes.gorvinws.com"
 [[ $EUID -eq 0 ]] || stop "root felhasználóként kell futtatni."
-[[ "$MODE" =~ ^(|--lecserel|--vissza|--email)$ ]] || stop "ismeretlen kapcsoló: $MODE"
+[[ "$MODE" =~ ^(|--lecserel|--vissza)$ ]] || stop "ismeretlen kapcsoló: $MODE"
 for tool in curl tar gzip systemctl nginx; do
   command -v "$tool" >/dev/null || stop "hiányzik ez a program: $tool"
 done
@@ -61,25 +60,6 @@ if [[ "$MODE" == --vissza ]]; then
   restore_nginx "$BASE/app"
   say "Visszaállt a régi oldal: https://$DOMAIN"
   echo "Az edzésnapló adatai megmaradtak."
-  exit 0
-fi
-
-if [[ "$MODE" == --email ]]; then
-  [[ -e "$UNIT" && -e "$BASE/app/server/mail-proba.js" ]] || stop "előbb frissítsd az appot: bash telepites.sh $DOMAIN --lecserel"
-  say "Levélküldés beállítása"
-  read -rp "Scaleway Project ID: " MAIL_PROJECT </dev/tty
-  read -rsp "Scaleway Secret Key (nem látszik, ahogy írod): " MAIL_SECRET </dev/tty; echo
-  for value in "$MAIL_PROJECT" "$MAIL_SECRET"; do
-    [[ "$value" =~ ^[0-9a-fA-F-]{36}$ ]] || stop "ez nem jó, mindkettő 36 karakter, számokból, a-f betűkből és kötőjelekből. Semmi sem változott."
-  done
-  read -rp "Milyen címre menjen a próbalevél? " MAIL_TO </dev/tty
-  # Csak működő kulcs kerül be a beállítások közé
-  SCW_PROJECT_ID="$MAIL_PROJECT" SCW_SECRET_KEY="$MAIL_SECRET" "$BASE/node/bin/node" "$BASE/app/server/mail-proba.js" "$MAIL_TO" ||
-    stop "a próbalevél nem ment el, ezért semmi sem változott."
-  sed -i '/^SCW_/d' "$ENV_FILE"
-  printf 'SCW_PROJECT_ID=%s\nSCW_SECRET_KEY=%s\n' "$MAIL_PROJECT" "$MAIL_SECRET" >>"$ENV_FILE"
-  systemctl restart "$NAME"
-  say "Kész, a próbalevél elment erre a címre: $MAIL_TO"
   exit 0
 fi
 

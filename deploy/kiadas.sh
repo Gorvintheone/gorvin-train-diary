@@ -23,7 +23,7 @@ npm ci --omit=dev --no-fund --no-audit --os=linux --libc=glibc --cpu=x64
 cp -R node_modules/@libsql/linux-x64-gnu "$TMP/x64-gnu"
 npm ci --omit=dev --no-fund --no-audit --os=linux --libc=glibc --cpu=arm64
 mv "$TMP/x64-gnu" node_modules/@libsql/linux-x64-gnu
-rm -rf src public index.html vite.config.js server/*.test.js
+rm -rf src public index.html brand.json vite.config.js server/*.test.js
 echo "$VERSION" >VERSION
 
 git init -q -b kiadas

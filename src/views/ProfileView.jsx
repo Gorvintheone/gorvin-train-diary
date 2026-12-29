@@ -6,18 +6,12 @@ import { squareJpeg } from '../lib/photo'
 import { ConfirmButton, ErrorText, Field, Switch, useAction, useLoad } from '../ui'
 import AccountView from './AccountView'
 import Avatar from './Avatar'
-import MailSettings from './MailSettings'
 import { CoachCard, COACH_LABELS, SEX, ZoneTable } from './ProfileParts'
 import { Chart } from './Records'
 
 const CLIENT_PAGES = [['profil', 'Személyes adatok'], ['profil/pulzus', 'Pulzuszónák'], ['profil/testsuly', 'Testsúly'], ['profil/edzom', 'Edzőm'], ['fiok', 'Fiók']]
 const COACH_PAGES = [['profil', 'Bemutatkozásom'], ['profil/elonezet', 'Így látnak'], ['fiok', 'Fiók']]
-const MAIL_PAGE = ['profil/ertesites', 'E-mail']
-const pagesOf = (user) => {
-  const pages = user.role === 'client' ? CLIENT_PAGES : COACH_PAGES
-  return user.mailAvailable ? [...pages.slice(0, -1), MAIL_PAGE, pages.at(-1)] : pages
-}
-export const profilePages = (user) => pagesOf(user).map(([key]) => key)
+export const profilePages = (user) => (user.role === 'client' ? CLIENT_PAGES : COACH_PAGES).map(([key]) => key)
 
 const NO_HEALTH = 'Ide ne írj az egészségedről, például fájdalomról vagy sérülésről.'
 
@@ -171,13 +165,12 @@ const CoachIntro = ({ profile, onSaved }) => (
 export default function ProfileView({ user, page, onChanged, onSignedOut }) {
   const { data, error, reload } = useLoad(useCallback(() => api('GET', '/me/profile'), []))
   const client = user.role === 'client'
-  const pages = pagesOf(user)
+  const pages = client ? CLIENT_PAGES : COACH_PAGES
   const title = pages.find(([key]) => key === page)[1]
   const health = page === 'profil/pulzus' || page === 'profil/testsuly'
 
   const content = () => {
     if (page === 'fiok') return <AccountView user={user} onChanged={() => Promise.all([onChanged(), reload()])} onSignedOut={onSignedOut} />
-    if (page === 'profil/ertesites') return <MailSettings client={client} />
     if (!data) return <p className="text-dust">{error || 'Betöltés…'}</p>
     const props = { user, profile: data.profile, onSaved: reload }
     if (!client) {
