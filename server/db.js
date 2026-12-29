@@ -102,6 +102,21 @@ const SCHEMA = [
     kg REAL NOT NULL,
     UNIQUE (client_id, date)
   )`,
+  `CREATE TABLE IF NOT EXISTS competitions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    date TEXT NOT NULL,
+    result TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS competition_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    competition_id INTEGER NOT NULL REFERENCES competitions(id) ON DELETE CASCADE,
+    author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    trainer_id INTEGER REFERENCES users(id), -- the client's coach at the time; a later one can't read it
+    text TEXT NOT NULL,
+    at INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS consents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id),
@@ -119,6 +134,7 @@ const ADDED_COLUMNS = {
   users: {
     terms_version: `TEXT NOT NULL DEFAULT ''`,
     health_consent: 'INTEGER', // null until asked
+    notice_seen: `TEXT NOT NULL DEFAULT ''`, // the last version of the notice whose changes they were told about
     photo_at: 'INTEGER', // when the picture in `photos` last changed
     deleted_at: 'INTEGER', // only coaches: the row stays, without a name, under the workouts they wrote
   },

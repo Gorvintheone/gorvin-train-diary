@@ -4,6 +4,7 @@ import { dayNumber, monthDay, today, weekday, weekdayShort, weekOf } from '../li
 import { readTcx } from '../lib/tcx'
 import { ErrorText, Field, useAction, useLoad } from '../ui'
 import { CheckinForm } from './Checkin'
+import { CompetitionBanner } from './Competitions'
 import { ReplyText } from './Reply'
 import { WeekNav } from './WeekView'
 
@@ -130,6 +131,7 @@ export default function ClientView({ healthConsent }) {
           ))}
         </ul>
       )}
+      <CompetitionBanner />
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl">{day === today() ? 'Mai edzés' : `${monthDay(day)}, ${weekday(day)}`}</h1>

@@ -3,8 +3,8 @@
 Edzésnapló edzőknek és klienseknek, a termi krétatábla helyett.
 
 - **Főadmin:** edzőket és klienseket hív meg, klienseket sorol edzőkhöz, letilt és visszaenged.
-- **Edző:** előre megírja a hét edzéseit, bejelöli, kié melyik (akár egy egész csoportnak), és látja, kinek hogy ment. Válaszolhat a kommentekre, és egy egész hetet át tud másolni. A Tábla oldal a terem kijelzőjére való.
-- **Kliens:** látja a saját edzéseit, és a végén kommentet és pulzust ír hozzá, amit a többi kliens nem lát. Kereshet a teljes naplójában, és követi a csúcsait, a sorozatait és a jelvényeit.
+- **Edző:** előre megírja a hét edzéseit, bejelöli, kié melyik (akár egy egész csoportnak), és látja, kinek hogy ment. Válaszolhat a kommentekre, és egy egész hetet át tud másolni. Az Áttekintőben látja, ki végzett ma, ki maradt ki, és ki fáradt. A Tábla oldal a terem kijelzőjére való.
+- **Kliens:** látja a saját edzéseit, és a végén kommentet és pulzust ír hozzá, amit a többi kliens nem lát. Kereshet a teljes naplójában, és követi a csúcsait, a sorozatait és a jelvényeit. Felveheti a versenyeit, az app visszaszámolja a napokat, és a végeredményt az edzőjével együtt kommentelhetik.
 
 Regisztrálni csak meghívóval lehet. Egy meghívó 14 napig él, és egyszer használható.
 
@@ -41,7 +41,7 @@ A telepítő saját Node.js-t, szolgáltatást és nginx beállítást hoz létr
 
 ## Adatvédelem
 
-A `server/legal.json` tartalmazza az üzemeltető adatait és a tájékoztató változatát. Amíg hiányos, a `kiadas.sh` nem tölt fel új csomagot. Ha a tájékoztató vagy a hozzájárulás szövege érdemben változik, írd át a `version` mezőt: ettől mindenkinek újra el kell fogadnia.
+A `server/legal.json` tartalmazza az üzemeltető adatait és a tájékoztató változatát. Amíg hiányos, a `kiadas.sh` nem tölt fel új csomagot. Ha a tájékoztató vagy a hozzájárulás szövege érdemben változik, írd át a `version` mezőt: ettől mindenkinek újra el kell fogadnia. Kisebb változásnál a korábbi változatot írd be a `stillAccepted` listába: ekkor csak egyszer szól róla az app (a szövege a `src/views/Terms.jsx` végén van).
 
 ## Felépítés
 

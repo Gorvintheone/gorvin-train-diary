@@ -6,12 +6,14 @@ import AuthView from './views/AuthView'
 import BoardView from './views/BoardView'
 import ClientPage from './views/ClientPage'
 import ClientView from './views/ClientView'
+import CompetitionsView from './views/Competitions'
 import History from './views/History'
+import OverviewView from './views/OverviewView'
 import PeopleView from './views/PeopleView'
 import PrivacyView from './views/PrivacyView'
 import ProfileView, { profilePages } from './views/ProfileView'
 import ProgressView from './views/ProgressView'
-import { TermsView } from './views/Terms'
+import { NoticeChanged, TermsView } from './views/Terms'
 import WeekView from './views/WeekView'
 
 const readHash = () => window.location.hash.replace(/^#\/?/, '')
@@ -53,8 +55,8 @@ export default function App() {
 
   const coach = user.role !== 'client'
   const links = coach
-    ? [['', 'Heti terv'], ['tabla', 'Tábla'], ['emberek', 'Emberek'], ['profil', 'Profil']]
-    : [['', 'Edzéseim'], ['naplo', 'Napló'], ['fejlodes', 'Fejlődés'], ['profil', 'Profil']]
+    ? [['', 'Heti terv'], ['attekintes', 'Áttekintő'], ['tabla', 'Tábla'], ['emberek', 'Emberek'], ['profil', 'Profil']]
+    : [['', 'Edzéseim'], ['naplo', 'Napló'], ['fejlodes', 'Fejlődés'], ['verseny', 'Verseny'], ['profil', 'Profil']]
   const clientId = coach && page.match(/^kliens\/(\d+)$/)?.[1]
   const inProfile = profilePages(user).includes(page)
   const current = inProfile ? 'profil' : clientId ? 'emberek' : links.some(([key]) => key === page) ? page : ''
@@ -78,8 +80,11 @@ export default function App() {
         </div>
       </header>
       <main className="mx-auto max-w-[1500px] px-4 py-8 md:px-8 md:py-10">
+        {user.noticeChanged && <NoticeChanged onSeen={loadUser} />}
         {inProfile ? <ProfileView user={user} page={page} onChanged={loadUser} onSignedOut={() => setUser(null)} />
           : current === 'naplo' ? <><h1 className="mb-8 text-4xl md:text-5xl">Napló</h1><History path="/my/history" /></>
+          : current === 'verseny' ? <CompetitionsView healthConsent={user.healthConsent} />
+          : current === 'attekintes' ? <OverviewView user={user} />
           : current === 'fejlodes' ? <ProgressView />
           : !coach ? <ClientView healthConsent={user.healthConsent} />
           : clientId ? <ClientPage key={clientId} id={clientId} user={user} />

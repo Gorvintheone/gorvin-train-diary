@@ -57,3 +57,15 @@ export function TermsView({ user, onAccepted, onSignedOut }) {
     </form>
   )
 }
+
+/** Small changes are only told; the earlier acceptance stays valid (see stillAccepted in server/legal.json). */
+export function NoticeChanged({ onSeen }) {
+  const { busy, error, run } = useAction()
+  return (
+    <div className="mb-8 rounded-md bg-panel px-5 py-4">
+      <p>Frissült az <a className="font-semibold text-lilac underline" href="#/adatkezeles">adatkezelési tájékoztató</a>: bekerültek a versenyek és az edzői áttekintő.</p>
+      <button className="link" disabled={busy} onClick={() => run(async () => { await api('POST', '/me/notice-seen'); await onSeen() })}>Rendben</button>
+      <ErrorText>{error}</ErrorText>
+    </div>
+  )
+}

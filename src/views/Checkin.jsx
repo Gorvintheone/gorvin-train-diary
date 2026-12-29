@@ -8,6 +8,8 @@ const QUESTIONS = [
   { key: 'soreness', label: 'Izomláz', low: 'semmi', high: 'erős', warns: (value) => value >= 4 },
 ]
 
+export const isTired = (checkin) => Boolean(checkin) && QUESTIONS.some(({ key, warns }) => warns(checkin[key]))
+
 /** One line for the coach; what calls for a lighter day stands out. */
 export function CheckinLine({ checkin }) {
   if (!checkin) return null

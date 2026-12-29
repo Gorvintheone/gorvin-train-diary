@@ -29,3 +29,6 @@ export const weekdayShort = format({ weekday: 'short' })
 export const monthDay = format({ month: 'long', day: 'numeric' })
 export const fullDate = format({ year: 'numeric', month: 'long', day: 'numeric' })
 export const dayNumber = (iso) => String(fromIso(iso).getDate())
+
+/** Whole days from today; negative once it is over. */
+export const daysUntil = (iso) => Math.round((Date.parse(iso) - Date.parse(today())) / 86_400_000)

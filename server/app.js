@@ -4,6 +4,8 @@ import path from 'node:path';
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import legal from './legal.json' with { type: 'json' };
+import { competitionRoutes, deleteCompetitionComments, deleteCompetitions, listCompetitions } from './competitions.js';
+import { overviewRoutes } from './overview.js';
 import { badges, fold, groupRecords, streaks } from './progress.js';
 import { deleteProfile, profileRoutes, profileStore, stopSharing, withdrawHealthProfile } from './profile.js';
 import * as v from './validate.js';
@@ -86,7 +88,7 @@ const publicCheckin = (row) =>
   row.sleep ? { sleep: row.sleep, energy: row.energy, soreness: row.soreness } : null;
 
 // The admin runs the app, so there is nobody to accept the notice from
-const needsTerms = (user) => user.role !== 'admin' && user.terms_version !== legal.version;
+const needsTerms = (user) => user.role !== 'admin' && ![legal.version, ...legal.stillAccepted].includes(user.terms_version);
 
 const publicWorkout = (row) => ({
   id: row.id,
@@ -183,7 +185,7 @@ export function createApp(db, { production = false, distDir } = {}) {
   const termsStatements = (userId, { health }) => [
     consentRow(userId, 'adult', true),
     consentRow(userId, 'notice', true),
-    { sql: 'UPDATE users SET terms_version = ? WHERE id = ?', args: [legal.version, userId] },
+    { sql: 'UPDATE users SET terms_version = ?, notice_seen = ? WHERE id = ?', args: [legal.version, legal.version, userId] },
     ...(health === null ? [] : healthStatements(userId, health)),
   ];
 
@@ -284,6 +286,8 @@ export function createApp(db, { production = false, distDir } = {}) {
   };
   const profiles = profileStore(db);
   profileRoutes(api, { db, only, requireHealthConsent, publicUser });
+  competitionRoutes(api, { db, only });
+  overviewRoutes(api, { db, coach });
 
   api.get('/me', async (req, res) => {
     const trainer =
@@ -293,6 +297,7 @@ export function createApp(db, { production = false, distDir } = {}) {
         ...publicUser(req.user),
         trainerName: trainer?.name ?? null,
         needsTerms: needsTerms(req.user),
+        noticeChanged: req.user.role !== 'admin' && req.user.notice_seen !== legal.version,
         healthConsent: req.user.health_consent === 1,
       },
     });
@@ -300,6 +305,11 @@ export function createApp(db, { production = false, distDir } = {}) {
 
   api.post('/me/terms', only('trainer', 'client'), async (req, res) => {
     await db.batch(termsStatements(req.user.id, readTerms(req.body, req.user.role)));
+    res.json({ ok: true });
+  });
+
+  api.post('/me/notice-seen', async (req, res) => {
+    await db.run('UPDATE users SET notice_seen = ? WHERE id = ?', [legal.version, req.user.id]);
     res.json({ ok: true });
   });
 
@@ -311,6 +321,7 @@ export function createApp(db, { production = false, distDir } = {}) {
         sql: `UPDATE assignments SET client_note = '', coach_reply = '', coach_reply_by = NULL, reply_seen = 1 WHERE client_id = ?`,
         args: [req.user.id],
       });
+      statements.push(deleteCompetitionComments(req.user.id));
       statements.push({ sql: `UPDATE profiles SET goal = '' WHERE user_id = ?`, args: [req.user.id] });
     }
     await db.batch(statements);
@@ -367,6 +378,13 @@ export function createApp(db, { production = false, distDir } = {}) {
       profilkep: photo ? `data:image/jpeg;base64,${Buffer.from(photo.jpeg).toString('base64')}` : null,
       testsuly: (await profiles.weights(id)).map((row) => ({ nap: row.date, kg: row.value })),
       csoportok: groups.map((group) => group.name),
+      versenyek: (await listCompetitions(db, req.user, id)).map((row) => ({
+        nap: row.date, verseny: row.name, vegeredmeny: row.result,
+        kommentek: row.comments.map((comment) => ({ ki: comment.author, szoveg: comment.text, mikor: isoTime(comment.at) })),
+      })),
+      irtVersenyKommentek: req.user.role === 'client' ? [] : (await db.all('SELECT text, at FROM competition_comments WHERE author_id = ? ORDER BY id', [id])).map((row) => ({
+        szoveg: row.text, mikor: isoTime(row.at),
+      })),
     };
     res.set('Content-Disposition', 'attachment; filename="edzesnaplo-adataim.json"').json(data);
   });
@@ -382,6 +400,7 @@ export function createApp(db, { production = false, distDir } = {}) {
       { sql: 'DELETE FROM assignments WHERE client_id = ?', args: [id] },
       { sql: 'DELETE FROM checkins WHERE client_id = ?', args: [id] },
       { sql: 'DELETE FROM records WHERE client_id = ?', args: [id] },
+      ...deleteCompetitions(id),
       { sql: 'DELETE FROM group_members WHERE client_id = ?', args: [id] },
       ...deleteLogin(id),
       { sql: 'DELETE FROM users WHERE id = ?', args: [id] },
@@ -841,7 +860,7 @@ export function createApp(db, { production = false, distDir } = {}) {
 
   api.get('/clients/:id', coach, async (req, res) => {
     const client = await ownClient(req);
-    res.json({ client: clientFor(req.user, client), records: await recordsOf(client.id), ...(await profiles.forCoach(req.user, client)) });
+    res.json({ client: clientFor(req.user, client), records: await recordsOf(client.id), competitions: await listCompetitions(db, req.user, client.id), ...(await profiles.forCoach(req.user, client)) });
   });
 
   api.get('/clients/:id/history', coach, async (req, res) => {

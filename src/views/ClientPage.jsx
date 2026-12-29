@@ -3,6 +3,7 @@ import { api } from '../lib/api'
 import { estimateMaxHr } from '../../server/zones.js'
 import { useLoad } from '../ui'
 import Avatar from './Avatar'
+import { CompetitionList } from './Competitions'
 import History from './History'
 import { SEX, ZoneTable } from './ProfileParts'
 import Records, { Chart } from './Records'
@@ -30,7 +31,7 @@ function SharedProfile({ profile, weights }) {
 
 /** Everything a coach may see about one client. */
 export default function ClientPage({ id, user }) {
-  const { data, error } = useLoad(useCallback(() => api('GET', `/clients/${id}`), [id]))
+  const { data, error, reload } = useLoad(useCallback(() => api('GET', `/clients/${id}`), [id]))
   return (
     <>
       <a href="#/emberek" className="link mb-4 inline-flex items-center">← Emberek</a>
@@ -42,6 +43,12 @@ export default function ClientPage({ id, user }) {
           </div>
           {data.profile ? <SharedProfile profile={data.profile} weights={data.weights} />
             : <p className="mb-14 text-sm text-dust">A profilját nem osztotta meg veled.</p>}
+          {data.competitions.length > 0 && (
+            <section className="mb-14">
+              <h2 className="mb-4 text-2xl">Verseny</h2>
+              <CompetitionList competitions={data.competitions} onChanged={reload} />
+            </section>
+          )}
           <section className="mb-14">
             <h2 className="mb-4 text-2xl">Egyéni csúcsok</h2>
             {data.records.length ? <Records records={data.records} /> : <p className="text-dust">Még nem írt be egyet sem.</p>}
